@@ -1,0 +1,51 @@
+name: Update Layer 2 Value Chains
+
+on:
+  schedule:
+    # 台灣時間每月 1 日 10:00（UTC 02:00）
+    - cron: '0 2 1 * *'
+  workflow_dispatch:
+    inputs:
+      inspect_only:
+        description: '僅診斷網頁結構，不寫入 value_chains.json'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  build-chains:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Build value_chains.json
+        run: |
+          if [ "${{ inputs.inspect_only }}" = "true" ]; then
+            python scripts/build_value_chains.py --inspect
+          else
+            python scripts/build_value_chains.py
+          fi
+
+      - name: Commit & push value_chains.json
+        if: ${{ github.event_name == 'schedule' || inputs.inspect_only != true }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/value_chains.json
+          if git diff --cached --quiet; then
+            echo "No value_chains.json changes."
+          else
+            git commit -m "chore: update Layer 2 value_chains.json $(date -u +%Y-%m-%d)"
+            git push
+          fi
