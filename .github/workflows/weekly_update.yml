@@ -1,0 +1,82 @@
+name: Weekly TDCC Update & Deploy
+
+on:
+  schedule:
+    # 台灣時間每週六 09:00（UTC 01:00）
+    - cron: '0 1 * * 6'
+    # 台灣時間每週六 15:00（備援重試）
+    - cron: '0 7 * * 6'
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - 'public/**'
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages-and-tdcc"
+  cancel-in-progress: false
+
+jobs:
+  update-data:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run TDCC fetcher
+        env:
+          INCLUDE_EMERGING: ${{ vars.INCLUDE_EMERGING || 'false' }}
+          CUSTOM_TAXONOMY_CSV_URL: ${{ vars.CUSTOM_TAXONOMY_CSV_URL }}
+          HISTORY_WEEKS: '12'
+        run: python scripts/fetch_tdcc.py
+
+      - name: Commit & push updated snapshots
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/snapshots public/data/latest.json
+          if git diff --cached --quiet; then
+            echo "No data changes to commit."
+          else
+            git commit -m "chore: update TDCC weekly snapshot $(date -u +%Y-%m-%d)"
+            git push
+          fi
+
+  deploy-pages:
+    needs: update-data
+    if: always() && (needs.update-data.result == 'success' || needs.update-data.result == 'skipped')
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload public directory
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: './public'
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

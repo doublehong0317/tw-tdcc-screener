@@ -1,0 +1,1140 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>台股全市場大戶持股週篩選器 v2（全產業細分版）</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif; }
+    .num { font-variant-numeric: tabular-nums; }
+    .tw-up { color: #dc2626; }    /* 台股習慣：紅漲/增 */
+    .tw-down { color: #16a34a; }  /* 台股習慣：綠跌/減 */
+    .sort-btn:hover { background-color: rgba(15, 23, 42, 0.05); }
+    /* 細捲軸 */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+
+  <!-- Top Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-slate-900 text-white flex items-center justify-center font-bold text-sm">籌碼</div>
+        <div>
+          <h1 class="text-lg font-bold text-slate-900 leading-tight">台股全市場大戶持股週篩選器</h1>
+          <p id="metaLine" class="text-xs text-slate-500">資料載入中…</p>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="btnDictModal" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-indigo-800">
+          全產業細分總覽 (38+9)
+        </button>
+        <button id="btnSheetModal" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700">
+          綁定 Google 試算表
+        </button>
+        <label class="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 cursor-pointer">
+          匯入 JSON
+          <input id="fileImportJson" type="file" accept=".json" class="hidden" />
+        </label>
+        <button id="btnExportCsv" class="px-3 py-1.5 text-xs font-medium rounded-lg bg-slate-900 hover:bg-slate-700 text-white">
+          匯出篩選 CSV
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 py-5 space-y-5">
+
+    <!-- Status / Onboarding Banner -->
+    <div id="statusBanner" class="hidden rounded-xl border p-4 text-sm"></div>
+
+    <!-- KPI Summary Row -->
+    <section class="grid grid-cols-2 md:grid-cols-4 gap-3">
+      <div class="bg-white border border-slate-200 rounded-xl p-3.5">
+        <div class="text-xs text-slate-500">母體家數（全市場）</div>
+        <div id="kpiTotal" class="text-2xl font-bold text-slate-900 num mt-1">-</div>
+      </div>
+      <div class="bg-white border border-slate-200 rounded-xl p-3.5">
+        <div class="text-xs text-slate-500">符合條件（去重後）</div>
+        <div id="kpiMatch" class="text-2xl font-bold text-indigo-700 num mt-1">-</div>
+      </div>
+      <div class="bg-white border border-slate-200 rounded-xl p-3.5">
+        <div class="text-xs text-slate-500">目前大戶門檻</div>
+        <div id="kpiTier" class="text-2xl font-bold text-slate-900 num mt-1">1,000 張</div>
+      </div>
+      <div class="bg-white border border-slate-200 rounded-xl p-3.5">
+        <div class="text-xs text-slate-500">符合標的均增減</div>
+        <div id="kpiAvgDiff" class="text-2xl font-bold num mt-1">-</div>
+      </div>
+    </section>
+
+    <!-- Filter Panel -->
+    <section class="bg-white border border-slate-200 rounded-xl p-4 space-y-4 shadow-sm">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-sm font-bold text-slate-900">篩選條件（三層產業分類 × 籌碼集中門檻）</h2>
+        <div class="flex flex-wrap gap-1.5">
+          <button id="presetClassic" class="px-2.5 py-1 text-xs rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100">
+            快捷：千張+1% &amp; 人數&lt;1%
+          </button>
+          <button id="presetStrict" class="px-2.5 py-1 text-xs rounded-full bg-red-50 text-red-700 border border-red-200 hover:bg-red-100">
+            快捷：千張+1% &amp; 人數負成長
+          </button>
+          <button id="presetReset" class="px-2.5 py-1 text-xs rounded-full bg-slate-100 text-slate-600 border border-slate-200 hover:bg-slate-200">
+            全部顯示 / 重置
+          </button>
+        </div>
+      </div>
+
+      <!-- Row 1: Taxonomy Layers -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">大類群組</label>
+          <select id="selMacro" class="w-full text-sm rounded-lg border border-slate-300 px-2.5 py-2 bg-white">
+            <option value="">全部大類</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">市場別</label>
+          <select id="selMarket" class="w-full text-sm rounded-lg border border-slate-300 px-2.5 py-2 bg-white">
+            <option value="">全部市場</option>
+            <option value="上市">上市</option>
+            <option value="上櫃">上櫃</option>
+            <option value="興櫃">興櫃</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">第1層：官方產業別</label>
+          <select id="selIndustry" class="w-full text-sm rounded-lg border border-slate-300 px-2.5 py-2 bg-white">
+            <option value="">全部官方產業</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">第2層：官方價值鏈</label>
+          <select id="selChain" class="w-full text-sm rounded-lg border border-slate-300 px-2.5 py-2 bg-white">
+            <option value="">不限價值鏈</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">第3層：自訂大族群</label>
+          <select id="selGroup" class="w-full text-sm rounded-lg border border-slate-300 px-2.5 py-2 bg-white">
+            <option value="">全部 / 不限</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">第3層：細項（sub / detail）</label>
+          <select id="selSub" class="w-full text-sm rounded-lg border border-slate-300 px-2.5 py-2 bg-white" disabled>
+            <option value="">先選大族群</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Row 2: Quantitative Controls -->
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 pt-2 border-t border-slate-100">
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">大戶持股張數門檻</label>
+          <div id="tierBtns" class="grid grid-cols-4 gap-1">
+            <button data-tier="400" class="tier-btn py-1.5 text-xs rounded-lg border border-slate-300 bg-white hover:bg-slate-100">400</button>
+            <button data-tier="600" class="tier-btn py-1.5 text-xs rounded-lg border border-slate-300 bg-white hover:bg-slate-100">600</button>
+            <button data-tier="800" class="tier-btn py-1.5 text-xs rounded-lg border border-slate-300 bg-white hover:bg-slate-100">800</button>
+            <button data-tier="1000" class="tier-btn py-1.5 text-xs rounded-lg border border-slate-900 bg-slate-900 text-white font-semibold">1000</button>
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">
+            大戶週變動 ≥ (%)　<span class="text-slate-400">留空不限</span>
+          </label>
+          <input id="inpMinDPct" type="number" step="0.1" value="1.0" placeholder="例: 1.0"
+            class="w-full text-sm rounded-lg border border-slate-300 px-2.5 py-1.5 num" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">
+            總人數週變動率 &lt; (%)　<span class="text-slate-400">留空不限</span>
+          </label>
+          <input id="inpMaxDHoldersPct" type="number" step="0.1" value="1.0" placeholder="例: 1.0 或 0"
+            class="w-full text-sm rounded-lg border border-slate-300 px-2.5 py-1.5 num" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">搜尋代號／名稱／備註</label>
+          <input id="inpSearch" type="text" placeholder="例：3363、光通訊、磷化銦"
+            class="w-full text-sm rounded-lg border border-slate-300 px-2.5 py-1.5" />
+        </div>
+      </div>
+
+      <!-- Row 3: Toggles -->
+      <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-700 pt-1">
+        <label class="inline-flex items-center gap-1.5 cursor-pointer">
+          <input id="chkCoreOnly" type="checkbox" class="rounded border-slate-300" />
+          <span>僅顯示第3層「核心」標的（需已選大族群）</span>
+        </label>
+        <label class="inline-flex items-center gap-1.5 cursor-pointer">
+          <input id="chkUntaggedOnly" type="checkbox" class="rounded border-slate-300" />
+          <span>僅看尚未建第3層細分的標的</span>
+        </label>
+        <label class="inline-flex items-center gap-1.5 cursor-pointer">
+          <input id="chkExcludeCorp" type="checkbox" checked class="rounded border-slate-300" />
+          <span>排除總股數單週異動 ≥ 2%（現增／減資／除權假訊號）</span>
+        </label>
+        <label class="inline-flex items-center gap-1.5 cursor-pointer">
+          <input id="chkMinVol" type="checkbox" class="rounded border-slate-300" />
+          <span>排除最新日成交量 &lt;</span>
+          <input id="inpMinVol" type="number" value="500" min="0" step="100"
+            class="w-16 rounded border border-slate-300 px-1.5 py-0.5 text-xs num" />
+          <span>張</span>
+        </label>
+      </div>
+    </section>
+
+    <!-- Sub-sector / Industry Momentum Ranking Cards -->
+    <section class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div>
+          <h2 id="groupPanelTitle" class="text-sm font-bold text-slate-900">族群籌碼動能對比</h2>
+          <p class="text-xs text-slate-500">點擊卡片可直接切到該產業／細項查看明細</p>
+        </div>
+        <span id="groupPanelHint" class="text-xs text-slate-400"></span>
+      </div>
+      <div id="groupCards" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5"></div>
+    </section>
+
+    <!-- Stock Table -->
+    <section class="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+        <div class="text-sm font-bold text-slate-900">
+          篩選明細 <span id="tableCountText" class="font-normal text-slate-500 text-xs ml-1"></span>
+        </div>
+        <div class="flex items-center gap-2 text-xs">
+          <button id="btnPrev" class="px-2.5 py-1 rounded border border-slate-300 bg-white hover:bg-slate-100 disabled:opacity-40">上一頁</button>
+          <span id="pageInfo" class="num text-slate-600">1 / 1</span>
+          <button id="btnNext" class="px-2.5 py-1 rounded border border-slate-300 bg-white hover:bg-slate-100 disabled:opacity-40">下一頁</button>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm text-left border-collapse">
+          <thead class="bg-slate-50 text-slate-600 text-xs border-b border-slate-200 whitespace-nowrap">
+            <tr>
+              <th class="px-3 py-2.5"><button class="sort-btn px-1 py-0.5 rounded font-semibold" data-sort="code">代號 / 名稱 ↕</button></th>
+              <th class="px-3 py-2.5">分類標籤（官方 / 自訂細項）</th>
+              <th class="px-3 py-2.5 text-right"><button class="sort-btn px-1 py-0.5 rounded font-semibold" data-sort="close">收盤 ↕</button></th>
+              <th class="px-3 py-2.5 text-right"><button class="sort-btn px-1 py-0.5 rounded font-semibold" data-sort="volLots">日量(張) ↕</button></th>
+              <th class="px-3 py-2.5 text-right"><button class="sort-btn px-1 py-0.5 rounded font-semibold" data-sort="pct">大戶% ↕</button></th>
+              <th class="px-3 py-2.5 text-right"><button class="sort-btn px-1 py-0.5 rounded font-semibold" data-sort="dPct">大戶週增減 ↕</button></th>
+              <th class="px-3 py-2.5 text-right"><button class="sort-btn px-1 py-0.5 rounded font-semibold" data-sort="holders">總人數 ↕</button></th>
+              <th class="px-3 py-2.5 text-right"><button class="sort-btn px-1 py-0.5 rounded font-semibold" data-sort="dHoldersPct">人數週變動 ↕</button></th>
+              <th class="px-3 py-2.5 text-center">趨勢</th>
+            </tr>
+          </thead>
+          <tbody id="stockTbody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <footer class="text-xs text-slate-400 pb-6 text-center leading-relaxed">
+      資料來源：臺灣集中保管結算所（集保戶股權分散表）、證交所與櫃買中心開放資料。僅供資訊篩選與研究整理，不構成任何投資建議。
+    </footer>
+  </main>
+
+  <!-- Trend Chart Modal -->
+  <div id="chartModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-2xl w-full p-5 shadow-xl space-y-4">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <h3 id="modalTitle" class="text-lg font-bold text-slate-900"></h3>
+          <p id="modalSub" class="text-xs text-slate-500 mt-0.5"></p>
+        </div>
+        <button id="btnCloseChart" class="text-slate-400 hover:text-slate-700 text-xl leading-none px-2">×</button>
+      </div>
+      <div class="h-64 relative">
+        <canvas id="trendCanvas"></canvas>
+      </div>
+      <div id="modalTags" class="flex flex-wrap gap-1.5 text-xs"></div>
+      <div class="overflow-x-auto max-h-40 border border-slate-100 rounded-lg">
+        <table class="w-full text-xs text-right">
+          <thead class="bg-slate-50 text-slate-600 sticky top-0">
+            <tr>
+              <th class="px-2.5 py-1.5 text-left">資料日期</th>
+              <th class="px-2.5 py-1.5">1000張%</th>
+              <th class="px-2.5 py-1.5">800張%</th>
+              <th class="px-2.5 py-1.5">600張%</th>
+              <th class="px-2.5 py-1.5">400張%</th>
+              <th class="px-2.5 py-1.5">總人數</th>
+            </tr>
+          </thead>
+          <tbody id="modalHistBody" class="divide-y divide-slate-100 num"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- All Industries Dictionary Modal -->
+  <div id="dictModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-5xl w-full max-h-[85vh] flex flex-col shadow-xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 bg-slate-50">
+        <div>
+          <h3 class="text-base font-bold text-slate-900">台股全產業與研究細分總覽（38 項官方產業代碼 ＋ 9 大跨產業主題）</h3>
+          <p class="text-xs text-slate-500 mt-0.5">點擊任一產業或細項卡片，即可自動跳轉並篩選對應標的</p>
+        </div>
+        <button id="btnCloseDict" class="text-slate-400 hover:text-slate-700 text-2xl leading-none px-2">×</button>
+      </div>
+      <div class="px-5 py-2.5 border-b border-slate-100 flex flex-wrap items-center gap-2">
+        <button id="tabCross" class="px-3 py-1 text-xs font-semibold rounded-full bg-indigo-600 text-white">9 大跨產業研究主題</button>
+        <button id="tabOfficial" class="px-3 py-1 text-xs font-medium rounded-full bg-slate-100 text-slate-700 hover:bg-slate-200">38 項官方產業代碼細分</button>
+        <input id="inpDictSearch" type="text" placeholder="搜尋產業或細項關鍵字（例：磷化銦、防火牆、減速機、航運）"
+          class="ml-auto text-xs rounded-lg border border-slate-300 px-3 py-1.5 w-full sm:w-72" />
+      </div>
+      <div id="dictModalBody" class="p-5 overflow-y-auto grid grid-cols-1 md:grid-cols-2 gap-3 bg-slate-50/50"></div>
+    </div>
+  </div>
+
+  <!-- Google Sheet URL Modal -->
+  <div id="sheetModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-5 shadow-xl space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-slate-900">即時覆蓋：綁定 Google 試算表 CSV</h3>
+        <button id="btnCloseSheet" class="text-slate-400 hover:text-slate-700 text-xl leading-none px-2">×</button>
+      </div>
+      <p class="text-xs text-slate-600 leading-relaxed">
+        貼上「檔案 → 共用 → 發佈到網路 → CSV」的公開網址後，瀏覽器每次重開都會直接讀取你的最新分類覆蓋預設名單，不用等週六排程重跑。設定只存在你的裝置瀏覽器（localStorage）。
+      </p>
+      <input id="inpSheetUrl" type="url" placeholder="https://docs.google.com/spreadsheets/d/e/.../pub?output=csv"
+        class="w-full text-xs rounded-lg border border-slate-300 px-3 py-2" />
+      <div class="flex justify-end gap-2 pt-2">
+        <button id="btnClearSheet" class="px-3 py-1.5 text-xs rounded-lg border border-slate-300 hover:bg-slate-100">清除覆蓋</button>
+        <button id="btnSaveSheet" class="px-3 py-1.5 text-xs rounded-lg bg-slate-900 text-white hover:bg-slate-700">儲存並立即套用</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const PAGE_SIZE = 50;
+    const LS_SHEET_KEY = "tdcc_custom_sheet_csv_url";
+    const DEFAULT_DICTIONARY = {"version":"2.0","officialIndustries":[{"code":"01","industry":"水泥工業","macro":"傳產原物料","subsectors":[{"sub":"熟料與水泥製造","details":["水泥熟料","預拌混凝土","低碳水泥"]},{"sub":"水泥轉型與綠能建材","details":["儲能與綠電","石膏板建材","環保廢棄物協同處理"]}]},{"code":"02","industry":"食品工業","macro":"內需消費與服務","subsectors":[{"sub":"大宗油脂與飼料農畜","details":["黃豆油脂","飼料與養殖","肉品屠宰加工"]},{"sub":"飲料食品與烘焙","details":["常溫/冷藏飲料","泡麵與調理食品","麵粉烘焙"]},{"sub":"保健與機能食品","details":["營養保健飲品","益生菌/燕麥乳飲"]}]},{"code":"03","industry":"塑膠工業","macro":"傳產原物料","subsectors":[{"sub":"上游泛用樹脂","details":["PVC/PE/PP/ABS","芳香烴/PTA/PS"]},{"sub":"塑膠加工與電子材料","details":["工程塑膠","玻纖布與銅箔基板轉投資","塑膠管材與膜材"]}]},{"code":"04","industry":"紡織纖維","macro":"傳產原物料","subsectors":[{"sub":"上游化纖與聚酯","details":["聚酯粒/絲/棉","回收環保紗","尼龍粒"]},{"sub":"中游織布與染整","details":["機能針織布","平織布與染整"]},{"sub":"下游成衣代工","details":["運動機能成衣","快時尚成衣"]}]},{"code":"05","industry":"電機機械","macro":"傳產原物料","subsectors":[{"sub":"重電與電力設備","details":["高壓變壓器","GIS氣體絕緣開關","配電盤與電力工程","馬達與機電系統"]},{"sub":"工具機與傳動元件","details":["滾珠螺桿","線性滑軌","精密行星減速機","氣動元件"]},{"sub":"機器人與精密運動控制","details":["線性馬達與驅動器","六軸機械手臂","關節模組與定位平台"]},{"sub":"自動化與環境機械","details":["空壓/水泵設備","冷卻與冷凍設備"]}]},{"code":"06","industry":"電器電纜","macro":"傳產原物料","subsectors":[{"sub":"電力與超高壓電纜","details":["台電強韌電網線纜","超高壓交連PE電纜"]},{"sub":"漆包線與工業用線","details":["馬達變壓器漆包線","通信與光纖電纜"]},{"sub":"家用電器","details":["冷氣空調/大家電","小家電製造"]}]},{"code":"08","industry":"玻璃陶瓷","macro":"傳產原物料","subsectors":[{"sub":"平板與建築玻璃","details":["建築節能玻璃","車用玻璃"]},{"sub":"玻纖布與電子玻璃","details":["Low-Dk/電子級玻纖布","玻璃基板原料"]},{"sub":"衛浴與磁磚陶瓷","details":["衛浴設備","建築磁磚"]}]},{"code":"09","industry":"造紙工業","macro":"傳產原物料","subsectors":[{"sub":"工業用紙與紙箱","details":["瓦楞芯紙/牛皮紙","電子商務紙箱包材"]},{"sub":"紙漿與文化/家庭用紙","details":["文化用紙/特殊紙","衛生紙品"]}]},{"code":"10","industry":"鋼鐵工業","macro":"傳產原物料","subsectors":[{"sub":"一貫作業與熱冷軋","details":["扁鋼胚/熱冷軋鋼捲","鍍鋅/電磁鋼片"]},{"sub":"電爐建築用鋼","details":["鋼筋","H型鋼與條線"]},{"sub":"不銹鋼與扣件/鋁材","details":["不銹鋼板管","螺絲扣件","鋁捲板通路與加工"]}]},{"code":"11","industry":"橡膠工業","macro":"傳產原物料","subsectors":[{"sub":"合成橡膠與原料","details":["BR/SBR合成橡膠","碳黑原料"]},{"sub":"輪胎製造","details":["轎卡車胎","機車/自行車胎","工業用胎"]},{"sub":"工業橡膠製品","details":["輸送帶/油封","醫用橡膠耗材"]}]},{"code":"12","industry":"汽車工業","macro":"傳產原物料","subsectors":[{"sub":"整車製造與代理","details":["品牌總代理","乘用/商用車製造與代工"]},{"sub":"售後維修(AM)零組件","details":["塑膠鈑金保險桿","AM/OEM車燈","冷卻散熱零件"]},{"sub":"OEM精密與電動車零組件","details":["噴油嘴/動力傳動","齒輪與減速機","車電系統"]}]},{"code":"13","industry":"電子工業","macro":"電子科技","subsectors":[{"sub":"一般電子綜合","details":["未細分電子代碼保留類","轉型中多元電子"]}]},{"code":"14","industry":"建材營造業","macro":"內需消費與服務","subsectors":[{"sub":"住宅與商辦建設開發","details":["住宅推案建商","廠辦與商辦開發","大型造鎮與複合開發"]},{"sub":"營造工程承攬","details":["高科技廠房土木營造","公共工程與捷運橋樑","機電裝修工程"]}]},{"code":"15","industry":"航運業","macro":"內需消費與服務","subsectors":[{"sub":"貨櫃航運","details":["遠洋歐美線","亞洲近洋線"]},{"sub":"散裝航運","details":["海岬型/巴拿馬型","輕便型長短約"]},{"sub":"航空與客貨運","details":["國際客貨運","航空地勤與維修"]},{"sub":"物流承攬與陸上運輸","details":["海空運貨攬","貨櫃倉儲與內陸運輸","軌道運輸"]}]},{"code":"16","industry":"觀光餐旅","macro":"內需消費與服務","subsectors":[{"sub":"飯店與渡假住宿","details":["國際商務飯店","休閒渡假飯店"]},{"sub":"連鎖餐飲品牌","details":["中式/火鍋/燒肉","快餐/茶飲咖啡","異國餐飲"]},{"sub":"旅行社與旅遊服務","details":["出入境團體自由行","票務與旅遊平台"]}]},{"code":"17","industry":"金融保險業","macro":"金融保險","subsectors":[{"sub":"銀行為主金控","details":["公股銀行金控","民營企金/消金金控"]},{"sub":"壽險為主金控","details":["大型壽險金控","財管與壽險雙引擎"]},{"sub":"獨立商業銀行","details":["企金/消金/中小企銀","數位與地方商銀"]},{"sub":"證券期貨","details":["綜合券商(含證券金控)","期貨商"]},{"sub":"產險與再保險","details":["產物保險","再保險業務"]}]},{"code":"18","industry":"貿易百貨業","macro":"內需消費與服務","subsectors":[{"sub":"超商與量販超市","details":["連鎖便利商店","量販/超市零售"]},{"sub":"百貨與生活專賣","details":["百貨商場","美妝生活零售","精品服飾代理"]},{"sub":"綜合控股與貿易","details":["流通控股集團","國際進出口貿易"]}]},{"code":"19","industry":"綜合","macro":"特殊類別","subsectors":[{"sub":"綜合多元事業","details":["跨產業控股與綜合企業"]}]},{"code":"20","industry":"其他業","macro":"內需消費與服務","subsectors":[{"sub":"融資租賃與金融周邊","details":["企業租賃/分期","車貸與消金租賃"]},{"sub":"包材與工程服務","details":["飲料包材代工","工程統包EPC"]},{"sub":"生命禮儀與多元服務","details":["殯葬塔位禮儀","物業/投資控股"]}]},{"code":"21","industry":"化學工業","macro":"傳產原物料","subsectors":[{"sub":"半導體與電子特化","details":["電子級溶劑","特殊氣體與先進封裝化學品","光阻/顯影劑回收","氟素樹脂儲槽"]},{"sub":"基礎與工業化工","details":["EG/酯類基礎化工","合成樹脂","塗料染料"]},{"sub":"農化肥料與碳材","details":["化學肥料","煤化工與負極碳材"]}]},{"code":"22","industry":"生技醫療業","macro":"內需消費與服務","subsectors":[{"sub":"新藥研發","details":["蛋白質/小分子新藥","抗體/免疫療法"]},{"sub":"CDMO與學名藥/原料藥","details":["委託開發暨製造CDMO","特殊學名藥","原料藥API"]},{"sub":"醫療器材與耗材","details":["微創/植牙/骨科醫材","血透/拋棄式耗材","體外診斷試劑"]},{"sub":"保健食品與通路","details":["保健食品CDMO與品牌","連鎖藥局與醫美通路"]}]},{"code":"23","industry":"油電燃氣業","macro":"傳產原物料","subsectors":[{"sub":"煉油與輕油裂解","details":["石化原料/成品油","烯烴裂解"]},{"sub":"天然氣與公用事業","details":["都會區天然氣配送","加油站零售"]},{"sub":"民營發電與能源","details":["燃氣/IPP民營電廠","汽電共生"]}]},{"code":"24","industry":"半導體業","macro":"電子科技","subsectors":[{"sub":"晶圓代工","details":["先進製程/CoWoS","成熟與特殊製程(8/12吋)"]},{"sub":"IC設計與矽智財(IP)","details":["手機/AI/網通SoC","高速傳輸與BMC晶片","驅動IC與類比IC","ASIC設計服務與IP"]},{"sub":"封裝測試(OSAT)","details":["先進與傳統封裝","AI晶片測試/老化","驅動與記憶體封測"]},{"sub":"記憶體","details":["DRAM製造","NOR/NAND Flash與控制IC"]},{"sub":"矽晶圓與化合物/功率元件","details":["矽晶圓","磷化銦(InP)/GaAs/SiC磊晶","MOSFET與二極體功率元件"]}]},{"code":"25","industry":"電腦及週邊設備業","macro":"電子科技","subsectors":[{"sub":"AI伺服器與雲端硬體","details":["AI伺服器系統/L10-L12組裝","白牌資料中心伺服器","主機板與顯卡"]},{"sub":"NB/PC代工與品牌","details":["品牌PC與電競","筆電ODM/EMS代工"]},{"sub":"伺服器機殼與週邊","details":["AI伺服器機殼","鍵盤滑鼠與影音週邊"]},{"sub":"工業電腦(IPC)","details":["邊緣運算與Thor架構","機器人控制器與自動化IPC","POS與醫療網安IPC"]}]},{"code":"26","industry":"光電業","macro":"電子科技","subsectors":[{"sub":"顯示面板與電子紙","details":["LCD/MicroLED面板","扇出型面板級封裝(FOPLP)","電子紙顯示器"]},{"sub":"光學鏡頭與元件","details":["手機高階鏡頭","車用/非球面鏡頭","VR/AR光學"]},{"sub":"LED光電與化合物應用","details":["Mini/MicroLED晶片封裝","不可見光/車用LED"]},{"sub":"太陽能電池與模組","details":["太陽能電池/模組製造","光電系統整合"]},{"sub":"AOI光學檢測設備","details":["PCB/半導體AOI","玻璃基板檢測相關"]}]},{"code":"27","industry":"通信網路業","macro":"電子科技","subsectors":[{"sub":"電信營運商","details":["行動通訊與固網","IDC資料中心與企客雲"]},{"sub":"企業與資料中心網通","details":["高速交換器(400G/800G)","寬頻接取/Wi-Fi 7/5G FWA","網通資安與防火牆硬體"]},{"sub":"光通訊與矽光子","details":["耦合與FAU光纖陣列","光收發模組/CPO","光主動元件(VCSEL/雷射)","薄膜濾光片/光被動"]},{"sub":"低軌衛星與射頻通訊","details":["衛星微波/毫米波元件","天線與射頻模組"]}]},{"code":"28","industry":"電子零組件業","macro":"電子科技","subsectors":[{"sub":"被動元件","details":["MLCC/電阻","固態電容","電感與AI伺服器電感"]},{"sub":"PCB與IC載板","details":["ABF/BT載板","AI伺服器多層PCB/HDI","低軌衛星PCB"]},{"sub":"銅箔基板(CCL)與材料","details":["高速低損耗CCL","銅箔與玻纖紗布"]},{"sub":"電源供應與能源管理","details":["AI伺服器電源/BBU","工業與電動車電源"]},{"sub":"散熱模組與液冷","details":["水冷板/分歧管/CDU","均熱片與氣冷模組","散熱風扇"]},{"sub":"連接器/線束與導軌","details":["高階Socket/AEC高速線束","工業/機器人線束","伺服器導軌"]}]},{"code":"29","industry":"電子通路業","macro":"電子科技","subsectors":[{"sub":"半導體IC代理通路","details":["全球/亞太IC代理","記憶體與網通IC代理"]},{"sub":"電子材料與3C通路","details":["半導體化工材料代理","消費性3C連鎖通路"]}]},{"code":"30","industry":"資訊服務業","macro":"綠能與新經濟","subsectors":[{"sub":"資安軟體與監控服務","details":["資安監控SOC/MDR","端點/憑證/HSM金融資安","企業資安軟硬體代理"]},{"sub":"大型系統整合(SI)","details":["政府/金融/企業IT整合","雲端架構遷移與維運"]},{"sub":"企業應用與ERP軟體","details":["金融核心與ERP軟體","多媒體/AI應用軟體"]}]},{"code":"31","industry":"其他電子業","macro":"電子科技","subsectors":[{"sub":"EMS電子組裝與機構","details":["大型EMS/AI伺服器代工","金屬機殼與遊戲機"]},{"sub":"半導體廠務工程","details":["無塵室機電工程","廠務氣體化學系統"]},{"sub":"先進封裝與製程設備","details":["CoWoS濕製程/挑揀設備","點膠/貼合/光學對準設備","光罩盒FOUP與耗材"]},{"sub":"TGV玻璃基板與量測設備","details":["雷射鑽孔/TGV設備","自動化測試ATE與AOI","自動化搬運倉儲設備"]}]},{"code":"32","industry":"文化創意業","macro":"內需消費與服務","subsectors":[{"sub":"遊戲研發與營運","details":["商用與手遊IP研發","遊戲代理與點數通路"]},{"sub":"影視音樂與展演文創","details":["音樂IP授權經紀","演唱會硬體展演製作","IP動畫與內容授權"]}]},{"code":"33","industry":"農業科技業","macro":"綠能與新經濟","subsectors":[{"sub":"植物保護與微生物肥料","details":["微生物複合肥料","農藥與環境用藥"]},{"sub":"動物檢疫與農漁科技","details":["水產/畜產檢測試劑","育種與智慧農漁"]}]},{"code":"35","industry":"綠能環保","macro":"綠能與新經濟","subsectors":[{"sub":"再生能源與儲能","details":["離岸風電鋼構與統包","太陽能電站與綠電交易","表前/表後儲能案場"]},{"sub":"水處理與廢棄物回收","details":["事業/醫療廢棄物處理","污水/海淡工程","電子廢液金屬回收/循環經濟"]}]},{"code":"36","industry":"數位雲端","macro":"綠能與新經濟","subsectors":[{"sub":"電商平台與垂直網站","details":["B2C/C2C綜合電商","房產/人力/垂直分類平台"]},{"sub":"雲端SaaS與MSP代管","details":["公有雲MSP服務","零售OMO與企業SaaS","企業知識管理與資安雲"]},{"sub":"數位金流與廣告行銷","details":["第三方金流支付","數位廣告與Martech"]}]},{"code":"37","industry":"運動休閒","macro":"內需消費與服務","subsectors":[{"sub":"製鞋代工與鞋材","details":["運動鞋/戶外鞋代工","鞋材黏扣帶與織帶"]},{"sub":"自行車與電動輔助車","details":["整車品牌與代工","傳動鏈條與零件"]},{"sub":"高爾夫球具與戶外運動","details":["高爾夫球頭/桿身","豪華遊艇與水域運動"]},{"sub":"健身中心與運動場館","details":["連鎖健身俱樂部","休閒場館營運"]}]},{"code":"38","industry":"居家生活","macro":"內需消費與服務","subsectors":[{"sub":"窗飾與家居軟裝","details":["客製化百葉窗/窗簾","家飾與寢具"]},{"sub":"門鎖五金與衛浴設備","details":["門鎖建築五金","水龍頭與衛浴設備"]},{"sub":"廚衛家電與淨水","details":["熱水器/廚具系統","淨水與空氣設備"]}]},{"code":"80","industry":"管理股票","macro":"特殊類別","subsectors":[{"sub":"特別監理標的","details":["終止上市櫃轉管理股票"]}]},{"code":"91","industry":"存託憑證","macro":"特殊類別","subsectors":[{"sub":"TDR臺灣存託憑證","details":["外國企業原股在台掛牌TDR"]}]}],"crossThemes":[{"group":"光通訊","desc":"跨通信網路、半導體、光電與設備，拆細耦合、設備、模組、磷化銦磊晶與濾光片","subsectors":[{"sub":"耦合與封裝","details":["FAU／光纖陣列","光學元件／FAU相關"]},{"sub":"耦合／封裝設備","details":["光學對準設備","耦合與檢測設備"]},{"sub":"模組與封裝","details":["光收發模組","光收發模組／CPO封裝","雷射封裝／光模組代工","光電封裝／矽光相關"]},{"sub":"上游材料與磊晶","details":["磷化銦(InP)磊晶","磷化銦(InP)／代工","Ge/Si磊晶"]},{"sub":"光主動元件","details":["VCSEL／光主動元件","光通訊主動模組"]},{"sub":"光被動元件","details":["薄膜濾光片"]},{"sub":"高速光網通IC","details":["光通訊SerDes／10G-PON"]}]},{"group":"資安","desc":"明確區分硬體設備、軟體雲端與SOC監控、以及系統整合與代理","subsectors":[{"sub":"資安硬體設備","details":["防火牆／資安閘道器","網通資安硬體平台(uCPE/白牌)","HSM硬體安全模組"]},{"sub":"軟體與雲端防護","details":["資安監控SOC","金融軟體與資安PKI","企業軟體與資安"]},{"sub":"資安代理與系統整合","details":["資安軟硬體代理","系統整合與資安服務","雲端與資安服務"]}]},{"group":"機器人與自動化","desc":"跨電機機械、電腦週邊(IPC)、汽車零組件與電子零組件","subsectors":[{"sub":"關鍵零組件","details":["滾珠螺桿／線性滑軌","微型滑軌／六軸機械手臂","馬達／驅動與定位","精密行星減速機","線束／感測連接","氣動元件"]},{"sub":"工控主機與控制器","details":["邊緣運算／Thor架構","創博／機器人控制器","工業電腦IPC"]},{"sub":"自動化系統整合","details":["搬運倉儲與機器人整合","自動化測試ATE"]}]},{"group":"先進封裝與玻璃基板","desc":"涵蓋CoWoS濕製程/挑揀/點膠設備、FOPLP面板級封裝與TGV玻璃基板","subsectors":[{"sub":"CoWoS／先進封裝設備","details":["濕製程設備","挑揀黏晶設備","點膠與檢測設備","烘烤貼合設備","FOUP光罩盒與耗材"]},{"sub":"玻璃基板與TGV","details":["雷射鑽孔／TGV設備","AOI光學檢測／TGV","玻璃基板與測試"]},{"sub":"封裝與測試代工","details":["先進封裝OSAT","AI晶片測試","FOPLP面板級封裝"]}]},{"group":"AI伺服器與散熱電源","desc":"串聯代工組裝、高階CCL/PCB、液冷散熱、電源管理與伺服器導軌機殼","subsectors":[{"sub":"伺服器系統與ODM","details":["AI伺服器系統組裝","雲端白牌伺服器","板卡與AI伺服器"]},{"sub":"液冷與散熱","details":["水冷板／分歧管","均熱片與氣冷模組","散熱風扇"]},{"sub":"電源與機構導軌","details":["AI伺服器電源","伺服器機殼","伺服器導軌"]},{"sub":"高階PCB與CCL","details":["高階CCL銅箔基板","AI伺服器多層PCB","ABF載板"]}]},{"group":"被動與功率元件","desc":"聚焦MLCC、電感、固態電容與MOSFET/二極體功率半導體","subsectors":[{"sub":"被動元件","details":["MLCC／電阻","固態電容","電感元件"]},{"sub":"功率半導體","details":["MOSFET與BLDC驅動","二極體／車用功率元件","SiC／GaN磊晶與代工"]}]},{"group":"網通與高速IC","desc":"Wi-Fi 7、10G-PON、400G/800G交換器與高速傳輸介面IC","subsectors":[{"sub":"網通設備","details":["高階交換器","Wi-Fi 7／5G FWA／寬頻","車用與企業網通"]},{"sub":"高速網通與傳輸IC","details":["Wi-Fi 7／10G-PON","光通訊SerDes","高速傳輸PCIe／USB4","BMC伺服器管理晶片"]}]},{"group":"重電與儲能電網","desc":"台電強韌電網、外銷變壓器、超高壓線纜與再生能源儲能","subsectors":[{"sub":"重電設備","details":["高壓變壓器","GIS開關設備","配電盤與機電工程"]},{"sub":"線纜與綠能儲能","details":["超高壓電力電纜","離岸風電鋼構與統包","光電／儲能／綠電"]}]},{"group":"低軌衛星與太空科技","desc":"衛星微波射頻元件、高階HDI衛星板與地面接收設備","subsectors":[{"sub":"微波射頻元件","details":["低軌衛星微波毫米波元件"]},{"sub":"衛星PCB與終端網通","details":["低軌衛星PCB","地面站／接收端網通"]}]}]};
+
+    let rawData = null;
+    let currentTier = 1000;
+    let sortKey = "dPct";
+    let sortDir = "desc";
+    let currentPage = 1;
+    let filteredStocks = [];
+    let trendChart = null;
+
+    // Built-in minimal sample (ONLY triggered when user clicks preview button)
+    const SAMPLE_DATA = {
+      meta: {
+        dataDate: "20261211",
+        prevDate: "20261204",
+        dates: ["20261120", "20261127", "20261204", "20261211"],
+        stockCount: 8,
+        hasWeeklyDiff: true,
+        taxonomySource: "demo_sample",
+        isDemo: true
+      },
+      industries: ["通信網路業", "光電業", "半導體業", "資訊服務業", "電機機械", "電子零組件業"],
+      valueChains: [],
+      customGroups: ["光通訊", "資安", "機器人與自動化", "網通與IC設計"],
+      stocks: [
+        { code: "3081", macro: "電子科技", name: "聯亞", market: "上櫃", industry: "通信網路業", chains: [], customTags: [{ group: "光通訊", sub: "上游材料與磊晶", detail: "磷化銦(InP)磊晶", role: "核心", note: "示範資料" }], close: 265, volLots: 3820, pct400: 56.4, pct600: 51.2, pct800: 47.0, pct1000: 44.1, holders: 21540, dPct400: 1.8, dPct600: 1.6, dPct800: 1.5, dPct1000: 1.45, dHolders: -180, dHoldersPct: -0.83, shareChgPct: 0, corpActionFlag: false, history: [["20261120",41.2,44.1,48.5,53.4,22100],["20261127",41.9,44.8,49.1,54.0,21950],["20261204",42.65,45.5,49.6,54.6,21720],["20261211",44.1,47.0,51.2,56.4,21540]] },
+        { code: "2455", macro: "電子科技", name: "全新", market: "上市", industry: "通信網路業", chains: [], customTags: [{ group: "光通訊", sub: "上游材料與磊晶", detail: "磷化銦(InP)／化合物磊晶", role: "核心", note: "示範資料" }], close: 158, volLots: 5120, pct400: 62.1, pct600: 58.3, pct800: 55.1, pct1000: 52.8, holders: 34200, dPct400: 1.4, dPct600: 1.2, dPct800: 1.15, dPct1000: 1.12, dHolders: 120, dHoldersPct: 0.35, shareChgPct: 0, corpActionFlag: false, history: [["20261120",50.5,53.0,56.1,59.8,34000],["20261127",51.0,53.4,56.6,60.2,34100],["20261204",51.68,53.95,57.1,60.7,34080],["20261211",52.8,55.1,58.3,62.1,34200]] },
+        { code: "3363", macro: "電子科技", name: "上詮", market: "上櫃", industry: "通信網路業", chains: [], customTags: [{ group: "光通訊", sub: "耦合與封裝", detail: "FAU／光纖陣列", role: "核心", note: "示範資料" }], close: 214, volLots: 4210, pct400: 51.3, pct600: 46.8, pct800: 43.2, pct1000: 39.6, holders: 28900, dPct400: 1.3, dPct600: 1.2, dPct800: 1.1, dPct1000: 1.05, dHolders: -250, dHoldersPct: -0.86, shareChgPct: 0, corpActionFlag: false, history: [["20261120",37.5,41.1,44.7,49.0,29500],["20261127",38.1,41.7,45.2,49.5,29300],["20261204",38.55,42.1,45.6,50.0,29150],["20261211",39.6,43.2,46.8,51.3,28900]] },
+        { code: "4977", macro: "電子科技", name: "眾達-KY", market: "上市", industry: "通信網路業", chains: [], customTags: [{ group: "光通訊", sub: "模組與封裝", detail: "光收發模組", role: "核心", note: "示範資料" }], close: 132, volLots: 6350, pct400: 54.0, pct600: 49.5, pct800: 45.2, pct1000: 41.9, holders: 31200, dPct400: 0.9, dPct600: 0.85, dPct800: 0.8, dPct1000: 0.72, dHolders: 180, dHoldersPct: 0.58, shareChgPct: 0, corpActionFlag: false, history: [["20261120",40.2,43.5,47.8,52.1,30800],["20261127",40.8,44.1,48.3,52.7,30950],["20261204",41.18,44.4,48.65,53.1,31020],["20261211",41.9,45.2,49.5,54.0,31200]] },
+        { code: "6426", macro: "電子科技", name: "統新", market: "上市", industry: "通信網路業", chains: [], customTags: [{ group: "光通訊", sub: "光被動元件", detail: "薄膜濾光片", role: "核心", note: "示範資料" }], close: 94.5, volLots: 880, pct400: 66.2, pct600: 61.5, pct800: 57.9, pct1000: 54.4, holders: 12400, dPct400: 1.5, dPct600: 1.35, dPct800: 1.25, dPct1000: 1.18, dHolders: -95, dHoldersPct: -0.76, shareChgPct: 0, corpActionFlag: false, history: [["20261120",51.9,55.4,59.0,63.7,12680],["20261127",52.6,56.0,59.6,64.2,12600],["20261204",53.22,56.65,60.15,64.7,12495],["20261211",54.4,57.9,61.5,66.2,12400]] },
+        { code: "6690", macro: "綠能與新經濟", name: "安碁資訊", market: "上櫃", industry: "資訊服務業", chains: [], customTags: [{ group: "資安", sub: "軟體與雲端防護", detail: "資安監控SOC", role: "核心", note: "示範資料" }], close: 210, volLots: 420, pct400: 71.0, pct600: 68.5, pct800: 66.2, pct1000: 64.0, holders: 5800, dPct400: 1.2, dPct600: 1.1, dPct800: 1.1, dPct1000: 1.05, dHolders: -42, dHoldersPct: -0.72, shareChgPct: 0, corpActionFlag: false, history: [["20261120",62.1,64.3,66.7,69.1,5920],["20261127",62.5,64.7,67.0,69.4,5880],["20261204",62.95,65.1,67.4,69.8,5842],["20261211",64.0,66.2,68.5,71.0,5800]] },
+        { code: "8234", macro: "電子科技", name: "新漢", market: "上櫃", industry: "電腦及週邊設備業", chains: [], customTags: [{ group: "機器人與自動化", sub: "工控主機與控制", detail: "創博／機器人控制器", role: "核心", note: "示範資料" }], close: 82.0, volLots: 1940, pct400: 49.5, pct600: 44.1, pct800: 39.8, pct1000: 36.2, holders: 32500, dPct400: 1.6, dPct600: 1.5, dPct800: 1.4, dPct1000: 1.25, dHolders: 150, dHoldersPct: 0.46, shareChgPct: 0, corpActionFlag: false, history: [["20261120",33.8,37.4,41.6,47.0,32100],["20261127",34.4,37.9,42.2,47.5,32220],["20261204",34.95,38.4,42.6,47.9,32350],["20261211",36.2,39.8,44.1,49.5,32500]] },
+        { code: "2379", macro: "電子科技", name: "瑞昱", market: "上市", industry: "半導體業", chains: [], customTags: [{ group: "網通與IC設計", sub: "高速網通晶片", detail: "Wi-Fi 7／10G-PON", role: "核心", note: "示範資料" }], close: 540, volLots: 2890, pct400: 78.2, pct600: 75.9, pct800: 74.1, pct1000: 72.3, holders: 68100, dPct400: 0.55, dPct600: 0.5, dPct800: 0.48, dPct1000: 0.42, dHolders: -410, dHoldersPct: -0.6, shareChgPct: 0, corpActionFlag: false, history: [["20261120",71.1,72.9,74.8,77.1,69100],["20261127",71.5,73.3,75.1,77.4,68750],["20261204",71.88,73.62,75.4,77.65,68510],["20261211",72.3,74.1,75.9,78.2,68100]] }
+      ]
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+    }
+
+    function fmtNum(n, digits = 0) {
+      if (n === null || n === undefined || Number.isNaN(n)) return "—";
+      return Number(n).toLocaleString("zh-TW", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+    }
+
+    function fmtSigned(n, suffix = "%", digits = 2) {
+      if (n === null || n === undefined || Number.isNaN(n)) return "—";
+      const sign = n > 0 ? "+" : "";
+      return `${sign}${Number(n).toFixed(digits)}${suffix}`;
+    }
+
+    function fmtDate(d) {
+      if (!d || d.length !== 8) return d || "—";
+      return `${d.slice(0,4)}/${d.slice(4,6)}/${d.slice(6,8)}`;
+    }
+
+    function getTierVal(stock, keyPrefix) {
+      return stock[`${keyPrefix}${currentTier}`];
+    }
+
+    function parseCsvLine(line) {
+      const out = [];
+      let cur = "", inQ = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+          if (inQ && line[i + 1] === '"') { cur += '"'; i++; }
+          else inQ = !inQ;
+        } else if (ch === ',' && !inQ) {
+          out.push(cur); cur = "";
+        } else {
+          cur += ch;
+        }
+      }
+      out.push(cur);
+      return out;
+    }
+
+    function parseTaxonomyCsv(text) {
+      const clean = text.replace(/^\uFEFF/, "").split(/\r?\n/).filter(l => l.trim());
+      if (clean.length < 2) return {};
+      const headers = parseCsvLine(clean[0]).map(h => h.trim().toLowerCase());
+      const idx = (k) => headers.indexOf(k);
+      const iCode = idx("code"), iGroup = idx("group"), iSub = idx("sub"), iDetail = idx("detail"), iRole = idx("role"), iNote = idx("note");
+      if (iCode < 0 || iGroup < 0) return {};
+      const map = {};
+      for (let r = 1; r < clean.length; r++) {
+        const cols = parseCsvLine(clean[r]);
+        const code = (cols[iCode] || "").trim();
+        const group = (cols[iGroup] || "").replace(/\u3000/g, " ").trim();
+        if (!code || !group) continue;
+        if (!map[code]) map[code] = [];
+        map[code].push({
+          group,
+          sub: (iSub >= 0 ? cols[iSub] : "").replace(/\u3000/g, " ").trim() || "未細分",
+          detail: (iDetail >= 0 ? cols[iDetail] : "").replace(/\u3000/g, " ").trim(),
+          role: (iRole >= 0 ? cols[iRole] : "").replace(/\u3000/g, " ").trim() || "核心",
+          note: (iNote >= 0 ? cols[iNote] : "").trim()
+        });
+      }
+      return map;
+    }
+
+    async function applyLiveSheetIfConfigured() {
+      const url = (localStorage.getItem(LS_SHEET_KEY) || "").trim();
+      if (!url || !rawData || !rawData.stocks?.length) return;
+      try {
+        const resp = await fetch(url, { cache: "no-store" });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const csvText = await resp.text();
+        const tagMap = parseTaxonomyCsv(csvText);
+        const groups = new Set();
+        if (Object.keys(tagMap).length === 0) {
+          throw new Error("CSV 內未解析到有效欄位（需包含 code 與 group）");
+        }
+        for (const s of rawData.stocks) {
+          s.customTags = tagMap[s.code] || [];
+          for (const t of s.customTags) groups.add(t.group);
+        }
+        rawData.customGroups = [...groups].sort();
+        rawData.meta.taxonomySource = "live_google_sheet";
+      } catch (err) {
+        console.warn("Google Sheet 即時覆蓋讀取失敗：", err);
+        showBanner("amber", `已設定 Google 試算表網址，但瀏覽器讀取失敗（${esc(err.message)}），目前沿用內建分類。請確認網址已「發佈到網路 → CSV」。`);
+      }
+    }
+
+    function showBanner(tone, html) {
+      const el = $("statusBanner");
+      const cls = tone === "amber"
+        ? "bg-amber-50 border-amber-200 text-amber-900"
+        : tone === "blue"
+        ? "bg-blue-50 border-blue-200 text-blue-900"
+        : "bg-slate-100 border-slate-300 text-slate-800";
+      el.className = `rounded-xl border p-4 text-sm ${cls}`;
+      el.innerHTML = html;
+      el.classList.remove("hidden");
+    }
+
+    function hideBanner() {
+      $("statusBanner").classList.add("hidden");
+    }
+
+    function populateSelects() {
+      const macroSel = $("selMacro");
+      if (macroSel) {
+        const prevMacro = macroSel.value;
+        const macroSet = new Set(rawData.macros || []);
+        for (const s of (rawData.stocks || [])) if (s.macro) macroSet.add(s.macro);
+        const dictMacros = (rawData.industryDictionary?.officialIndustries || DEFAULT_DICTIONARY.officialIndustries).map(x => x.macro);
+        for (const m of dictMacros) if (m) macroSet.add(m);
+        const macros = [...macroSet].sort();
+        macroSel.innerHTML = `<option value="">全部大類 (${macros.length})</option>` +
+          macros.map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join("");
+        macroSel.value = prevMacro;
+      }
+
+      const indSel = $("selIndustry");
+      const prevInd = indSel.value;
+      indSel.innerHTML = `<option value="">全部官方產業 (${rawData.industries.length})</option>` +
+        rawData.industries.map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join("");
+      indSel.value = prevInd;
+
+      const chainSel = $("selChain");
+      const prevChain = chainSel.value;
+      const chains = rawData.valueChains || [];
+      chainSel.innerHTML = chains.length
+        ? `<option value="">不限價值鏈 (${chains.length})</option>` + chains.map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join("")
+        : `<option value="">尚未建立 value_chains.json</option>`;
+      chainSel.value = prevChain;
+
+      const grpSel = $("selGroup");
+      const prevGrp = grpSel.value;
+      const groups = rawData.customGroups || [];
+      grpSel.innerHTML = `<option value="">全部 / 不限 (${groups.length})</option>` +
+        groups.map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join("");
+      grpSel.value = prevGrp;
+      refreshSubSelect();
+    }
+
+    function refreshSubSelect() {
+      const grp = $("selGroup").value;
+      const subSel = $("selSub");
+      const prev = subSel.value;
+      if (!grp || !rawData) {
+        subSel.disabled = true;
+        subSel.innerHTML = `<option value="">先選大族群</option>`;
+        return;
+      }
+      const subs = new Set();
+      for (const s of rawData.stocks) {
+        for (const t of (s.customTags || [])) {
+          if (t.group === grp) {
+            subs.add(t.sub);
+            if (t.detail) subs.add(`${t.sub} / ${t.detail}`);
+          }
+        }
+      }
+      const sorted = [...subs].sort();
+      subSel.disabled = false;
+      subSel.innerHTML = `<option value="">全部細項</option>` +
+        sorted.map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join("");
+      if (sorted.includes(prev)) subSel.value = prev;
+    }
+
+    function updateMetaHeader() {
+      const m = rawData.meta || {};
+      if (m.isPlaceholder) {
+        $("metaLine").textContent = "尚未執行首次集保抓取（請至 GitHub Actions 按 Run workflow）";
+        return;
+      }
+      const tagLabel = m.taxonomySource === "live_google_sheet" ? "Google Sheet 即時覆蓋"
+        : m.taxonomySource === "google_sheet" ? "Google Sheet（排程同步）"
+        : m.taxonomySource === "demo_sample" ? "內建示範資料（非即時）"
+        : "本地 custom_taxonomy.csv";
+      $("metaLine").textContent = `最新基準：${fmtDate(m.dataDate)}　對比：${fmtDate(m.prevDate)}　｜　第3層來源：${tagLabel}`;
+    }
+
+    function loadDataset(data) {
+      rawData = data;
+      hideBanner();
+      updateMetaHeader();
+
+      if (data.meta?.isPlaceholder) {
+        showBanner("blue", `
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <strong>專案部署完成，尚未抓進第一週集保資料！</strong><br/>
+              請前往你的 GitHub Repo → <strong>Actions → Weekly TDCC Update → Run workflow</strong> 執行第一次抓取，完成後重整此頁即可看到台股全市場資料。
+            </div>
+            <button id="btnLoadDemo" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-medium hover:bg-slate-700 shrink-0">
+              先載入 8 檔示範資料試操作
+            </button>
+          </div>
+        `);
+        $("btnLoadDemo").onclick = () => loadDataset(structuredClone(SAMPLE_DATA));
+      } else if (data.meta?.isDemo) {
+        showBanner("amber", `目前檢視的是<strong>8 檔內建示範資料（非真實行情）</strong>，僅供測試篩選與圖表互動。`);
+      } else if (!data.meta?.hasWeeklyDiff) {
+        // Cold start: relax diff filters so user sees baseline data
+        $("inpMinDPct").value = "";
+        $("inpMaxDHoldersPct").value = "";
+        showBanner("amber", `<strong>首週冷啟動成功！</strong>已建立 ${fmtDate(data.meta.dataDate)} 全市場 ${fmtNum(data.meta.stockCount)} 檔基準快照。因為尚無上週檔案可相減，系統已暫時放寬週增減篩選以顯示現況比例；<strong>下週六更新後所有週增減數值將自動點亮</strong>。`);
+      }
+
+      populateSelects();
+      applyFiltersAndRender();
+    }
+
+    function tagMatchesFilter(t, grp, sub, coreOnly) {
+      if (t.group !== grp) return false;
+      if (coreOnly && t.role !== "核心") return false;
+      if (!sub) return true;
+      return t.sub === sub || `${t.sub} / ${t.detail}` === sub;
+    }
+
+    function applyFiltersAndRender() {
+      if (!rawData) return;
+      const market = $("selMarket").value;
+      const macro = $("selMacro")?.value || "";
+      const industry = $("selIndustry").value;
+      const chain = $("selChain").value;
+      const grp = $("selGroup").value;
+      const sub = $("selSub").value;
+      const coreOnly = $("chkCoreOnly").checked;
+      const untaggedOnly = $("chkUntaggedOnly")?.checked || false;
+      const excludeCorp = $("chkExcludeCorp").checked;
+      const useMinVol = $("chkMinVol").checked;
+      const minVol = parseFloat($("inpMinVol").value) || 0;
+      const minDPctRaw = $("inpMinDPct").value.trim();
+      const maxDHRaw = $("inpMaxDHoldersPct").value.trim();
+      const minDPct = minDPctRaw === "" ? null : parseFloat(minDPctRaw);
+      const maxDH = maxDHRaw === "" ? null : parseFloat(maxDHRaw);
+      const kw = $("inpSearch").value.trim().toLowerCase();
+
+      const seen = new Set();
+      filteredStocks = [];
+
+      for (const s of rawData.stocks) {
+        if (market && s.market !== market) continue;
+        if (macro && s.macro !== macro) continue;
+        if (industry && s.industry !== industry) continue;
+        if (untaggedOnly && (s.customTags || []).length > 0) continue;
+        if (chain && !(s.chains || []).some(c => c.chain === chain)) continue;
+        if (grp && !(s.customTags || []).some(t => tagMatchesFilter(t, grp, sub, coreOnly))) continue;
+        if (excludeCorp && s.corpActionFlag) continue;
+        if (useMinVol && (s.volLots === null || s.volLots === undefined || s.volLots < minVol)) continue;
+
+        const dPct = getTierVal(s, "dPct");
+        if (minDPct !== null && (dPct === null || dPct === undefined || dPct < minDPct)) continue;
+        if (maxDH !== null && (s.dHoldersPct === null || s.dHoldersPct === undefined || s.dHoldersPct >= maxDH)) continue;
+
+        if (kw) {
+          const hay = [
+            s.code, s.name, s.industry,
+            ...(s.customTags || []).map(t => `${t.group} ${t.sub} ${t.detail} ${t.note}`)
+          ].join(" ").toLowerCase();
+          if (!hay.includes(kw)) continue;
+        }
+
+        if (!seen.has(s.code)) {
+          seen.add(s.code);
+          filteredStocks.push(s);
+        }
+      }
+
+      // Sort
+      filteredStocks.sort((a, b) => {
+        let va, vb;
+        if (sortKey === "pct") { va = getTierVal(a, "pct"); vb = getTierVal(b, "pct"); }
+        else if (sortKey === "dPct") { va = getTierVal(a, "dPct"); vb = getTierVal(b, "dPct"); }
+        else { va = a[sortKey]; vb = b[sortKey]; }
+        if (va === null || va === undefined) va = sortDir === "desc" ? -Infinity : Infinity;
+        if (vb === null || vb === undefined) vb = sortDir === "desc" ? -Infinity : Infinity;
+        if (typeof va === "string") return sortDir === "asc" ? va.localeCompare(vb) : vb.localeCompare(va);
+        return sortDir === "asc" ? va - vb : vb - va;
+      });
+
+      // KPIs
+      $("kpiTotal").textContent = fmtNum(rawData.stocks.length);
+      $("kpiMatch").textContent = fmtNum(filteredStocks.length);
+      $("kpiTier").textContent = `${fmtNum(currentTier)} 張`;
+      const diffs = filteredStocks.map(s => getTierVal(s, "dPct")).filter(v => v !== null && v !== undefined);
+      if (diffs.length) {
+        const avg = diffs.reduce((a, b) => a + b, 0) / diffs.length;
+        $("kpiAvgDiff").textContent = fmtSigned(avg, "%", 2);
+        $("kpiAvgDiff").className = `text-2xl font-bold num mt-1 ${avg > 0 ? "tw-up" : avg < 0 ? "tw-down" : "text-slate-800"}`;
+      } else {
+        $("kpiAvgDiff").textContent = "—";
+        $("kpiAvgDiff").className = "text-2xl font-bold num mt-1 text-slate-400";
+      }
+
+      renderGroupCards(grp, coreOnly);
+      currentPage = 1;
+      renderTable();
+    }
+
+    function renderGroupCards(selectedGroup, coreOnly) {
+      const container = $("groupCards");
+      const titleEl = $("groupPanelTitle");
+      const hintEl = $("groupPanelHint");
+      const buckets = new Map();
+
+      if (!rawData || !rawData.stocks.length) {
+        container.innerHTML = `<div class="col-span-full text-xs text-slate-400 py-3">尚無資料可彙總</div>`;
+        return;
+      }
+
+      const mode = selectedGroup ? "sub" : "industry";
+      titleEl.textContent = mode === "sub"
+        ? `「${selectedGroup}」細項籌碼動能對比`
+        : "全市場官方產業籌碼動能排行（前 12 名）";
+      hintEl.textContent = mode === "sub"
+        ? "已依第3層細項分組（多標籤股票會於所屬細項各計一次）"
+        : "選擇上方「自訂大族群」後可自動切換為細項對比";
+
+      for (const s of rawData.stocks) {
+        const dPct = getTierVal(s, "dPct");
+        const isHit = dPct !== null && dPct !== undefined && dPct >= 1 && s.dHoldersPct !== null && s.dHoldersPct < 1;
+
+        if (mode === "sub") {
+          for (const t of (s.customTags || [])) {
+            if (t.group !== selectedGroup) continue;
+            if (coreOnly && t.role !== "核心") continue;
+            const key = t.detail ? `${t.sub} / ${t.detail}` : t.sub;
+            if (!buckets.has(key)) buckets.set(key, { key, count: 0, sum: 0, nDiff: 0, hits: 0 });
+            const b = buckets.get(key);
+            b.count++;
+            if (dPct !== null && dPct !== undefined) { b.sum += dPct; b.nDiff++; }
+            if (isHit) b.hits++;
+          }
+        } else {
+          const key = s.industry || "未分類";
+          if (!buckets.has(key)) buckets.set(key, { key, count: 0, sum: 0, nDiff: 0, hits: 0 });
+          const b = buckets.get(key);
+          b.count++;
+          if (dPct !== null && dPct !== undefined) { b.sum += dPct; b.nDiff++; }
+          if (isHit) b.hits++;
+        }
+      }
+
+      let rows = [...buckets.values()].map(b => ({
+        ...b,
+        avg: b.nDiff ? b.sum / b.nDiff : null
+      }));
+      rows.sort((a, b) => (b.avg ?? -999) - (a.avg ?? -999) || b.hits - a.hits || b.count - a.count);
+      if (mode === "industry") rows = rows.slice(0, 12);
+
+      container.innerHTML = rows.map(r => {
+        const avgCls = r.avg > 0 ? "tw-up" : r.avg < 0 ? "tw-down" : "text-slate-500";
+        return `
+          <button data-key="${esc(r.key)}" data-mode="${mode}"
+            class="group-card text-left border border-slate-200 rounded-xl p-3 hover:border-indigo-400 hover:bg-indigo-50/40 transition">
+            <div class="text-xs font-bold text-slate-800 truncate" title="${esc(r.key)}">${esc(r.key)}</div>
+            <div class="flex items-baseline justify-between mt-1.5">
+              <span class="text-base font-bold num ${avgCls}">${r.avg !== null ? fmtSigned(r.avg, "%", 2) : "—"}</span>
+              <span class="text-[11px] text-slate-500 num">${r.count}檔｜達標 ${r.hits}</span>
+            </div>
+          </button>`;
+      }).join("") || `<div class="col-span-full text-xs text-slate-400 py-3">無符合資料</div>`;
+
+      container.querySelectorAll(".group-card").forEach(btn => {
+        btn.onclick = () => {
+          const key = btn.dataset.key;
+          if (btn.dataset.mode === "sub") {
+            $("selSub").value = key;
+          } else {
+            $("selIndustry").value = key;
+          }
+          applyFiltersAndRender();
+        };
+      });
+    }
+
+    function renderTable() {
+      const total = filteredStocks.length;
+      const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+      if (currentPage > totalPages) currentPage = totalPages;
+      const start = (currentPage - 1) * PAGE_SIZE;
+      const slice = filteredStocks.slice(start, start + PAGE_SIZE);
+
+      $("tableCountText").textContent = `共 ${fmtNum(total)} 檔（顯示第 ${total ? start + 1 : 0}–${Math.min(start + PAGE_SIZE, total)} 檔）`;
+      $("pageInfo").textContent = `${currentPage} / ${totalPages}`;
+      $("btnPrev").disabled = currentPage <= 1;
+      $("btnNext").disabled = currentPage >= totalPages;
+
+      if (!slice.length) {
+        $("stockTbody").innerHTML = `<tr><td colspan="9" class="px-4 py-10 text-center text-slate-400 text-sm">目前篩選條件無符合標的，可試著放寬大戶或人數門檻</td></tr>`;
+        return;
+      }
+
+      $("stockTbody").innerHTML = slice.map(s => {
+        const pct = getTierVal(s, "pct");
+        const dPct = getTierVal(s, "dPct");
+        const dCls = dPct > 0 ? "tw-up font-semibold" : dPct < 0 ? "tw-down" : "text-slate-500";
+        const hCls = s.dHoldersPct < 0 ? "tw-down font-medium" : s.dHoldersPct > 0 ? "tw-up" : "text-slate-500";
+
+        const customPills = (s.customTags || []).map(t => {
+          const label = [t.group, t.sub, t.detail].filter(Boolean).join(" › ");
+          const roleCls = t.role === "核心"
+            ? "bg-indigo-50 text-indigo-700 border-indigo-200"
+            : "bg-slate-50 text-slate-600 border-slate-200";
+          return `<span class="inline-block px-1.5 py-0.5 text-[11px] rounded border ${roleCls}" title="${esc(t.note)}">${esc(label)} (${esc(t.role)})</span>`;
+        }).join(" ");
+
+        const flagBadge = s.corpActionFlag
+          ? `<span class="inline-block px-1.5 py-0.5 text-[10px] rounded bg-amber-100 text-amber-800 border border-amber-300" title="總股數週變動 ${fmtSigned(s.shareChgPct)}">股數異動</span>`
+          : "";
+
+        return `
+          <tr class="hover:bg-slate-50/80 transition">
+            <td class="px-3 py-2.5 whitespace-nowrap">
+              <div class="font-bold text-slate-900 num">${esc(s.code)} <span class="font-medium">${esc(s.name)}</span></div>
+              <div class="text-[11px] text-slate-400">${esc(s.market)} ${flagBadge}</div>
+            </td>
+            <td class="px-3 py-2.5 min-w-[220px]">
+              <div class="flex flex-wrap gap-1">
+                <span class="inline-block px-1.5 py-0.5 text-[11px] rounded bg-slate-100 text-slate-700">${esc(s.industry)}</span>
+                ${customPills}
+              </div>
+            </td>
+            <td class="px-3 py-2.5 text-right num">${s.close !== null ? fmtNum(s.close, 2) : "—"}</td>
+            <td class="px-3 py-2.5 text-right num text-slate-600">${s.volLots !== null ? fmtNum(s.volLots, 0) : "—"}</td>
+            <td class="px-3 py-2.5 text-right num font-medium">${pct !== null ? pct.toFixed(2) + "%" : "—"}</td>
+            <td class="px-3 py-2.5 text-right num ${dCls}">${fmtSigned(dPct, "%", 2)}</td>
+            <td class="px-3 py-2.5 text-right num text-slate-700">${fmtNum(s.holders)}</td>
+            <td class="px-3 py-2.5 text-right num ${hCls}">
+              ${fmtSigned(s.dHoldersPct, "%", 2)}
+              <div class="text-[10px] text-slate-400">${s.dHolders !== null ? fmtSigned(s.dHolders, "人", 0) : ""}</div>
+            </td>
+            <td class="px-3 py-2.5 text-center">
+              <button data-code="${esc(s.code)}" class="btn-chart px-2.5 py-1 text-xs rounded-lg border border-slate-300 bg-white hover:bg-slate-900 hover:text-white hover:border-slate-900 transition">趨勢</button>
+            </td>
+          </tr>`;
+      }).join("");
+
+      document.querySelectorAll(".btn-chart").forEach(btn => {
+        btn.onclick = () => openChartModal(btn.dataset.code);
+      });
+    }
+
+    function openChartModal(code) {
+      const s = rawData.stocks.find(x => x.code === code);
+      if (!s) return;
+      $("modalTitle").textContent = `${s.code} ${s.name}`;
+      $("modalSub").textContent = `${s.market}｜${s.industry}｜近 ${(s.history || []).length} 週大戶持股比例與總股東人數趨勢`;
+
+      $("modalTags").innerHTML = (s.customTags || []).map(t =>
+        `<span class="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">${esc([t.group, t.sub, t.detail].filter(Boolean).join(" › "))}（${esc(t.role)}）</span>`
+      ).join("") || `<span class="text-slate-400">尚未設定第3層自訂細項</span>`;
+
+      const hist = s.history || [];
+      $("modalHistBody").innerHTML = [...hist].reverse().map(row => `
+        <tr>
+          <td class="px-2.5 py-1.5 text-left text-slate-700">${fmtDate(row[0])}</td>
+          <td class="px-2.5 py-1.5">${Number(row[1]).toFixed(2)}%</td>
+          <td class="px-2.5 py-1.5">${Number(row[2]).toFixed(2)}%</td>
+          <td class="px-2.5 py-1.5">${Number(row[3]).toFixed(2)}%</td>
+          <td class="px-2.5 py-1.5">${Number(row[4]).toFixed(2)}%</td>
+          <td class="px-2.5 py-1.5">${fmtNum(row[5])}</td>
+        </tr>`).join("");
+
+      $("chartModal").classList.remove("hidden");
+
+      const ctx = $("trendCanvas").getContext("2d");
+      if (trendChart) { trendChart.destroy(); trendChart = null; }
+      if (typeof Chart === "undefined") return;
+
+      const idxMap = { 1000: 1, 800: 2, 600: 3, 400: 4 };
+      const colIdx = idxMap[currentTier] || 1;
+      trendChart = new Chart(ctx, {
+        type: "line",
+        data: {
+          labels: hist.map(r => fmtDate(r[0]).slice(5)),
+          datasets: [
+            {
+              label: `${currentTier}張以上大戶比例 (%)`,
+              data: hist.map(r => r[colIdx]),
+              borderColor: "#dc2626",
+              backgroundColor: "rgba(220,38,38,0.08)",
+              yAxisID: "y",
+              tension: 0.25,
+              fill: true,
+              pointRadius: 3.5
+            },
+            {
+              label: "總股東人數",
+              data: hist.map(r => r[5]),
+              borderColor: "#0f172a",
+              backgroundColor: "rgba(15,23,42,0.08)",
+              borderDash: [4, 3],
+              yAxisID: "y1",
+              tension: 0.25,
+              pointRadius: 3.5
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: "index", intersect: false },
+          scales: {
+            y: { position: "left", title: { display: true, text: "大戶比例 (%)" } },
+            y1: { position: "right", grid: { drawOnChartArea: false }, title: { display: true, text: "總人數" } }
+          }
+        }
+      });
+    }
+
+    function exportCsv() {
+      if (!filteredStocks.length) {
+        alert("目前沒有可匯出的資料");
+        return;
+      }
+      const header = ["代號", "名稱", "市場", "官方產業", "自訂細項", "收盤價", "日量(張)", `${currentTier}張%`, `${currentTier}張週增減%`, "總人數", "人數週變動%", "人數週增減", "股數週變動%"];
+      const lines = [header.join(",")];
+      const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+      for (const s of filteredStocks) {
+        const tagText = (s.customTags || []).map(t => `${t.group}/${t.sub}${t.detail ? "/" + t.detail : ""}(${t.role})`).join(" | ");
+        lines.push([
+          q(s.code), q(s.name), q(s.market), q(s.industry), q(tagText),
+          s.close ?? "", s.volLots ?? "", getTierVal(s, "pct") ?? "", getTierVal(s, "dPct") ?? "",
+          s.holders ?? "", s.dHoldersPct ?? "", s.dHolders ?? "", s.shareChgPct ?? ""
+        ].join(","));
+      }
+      const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `tdcc_filtered_${rawData.meta?.dataDate || "data"}_${currentTier}lots.csv`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    }
+
+    // Event bindings
+    document.querySelectorAll(".tier-btn").forEach(btn => {
+      btn.onclick = () => {
+        currentTier = parseInt(btn.dataset.tier, 10);
+        document.querySelectorAll(".tier-btn").forEach(b => {
+          const active = parseInt(b.dataset.tier, 10) === currentTier;
+          b.className = active
+            ? "tier-btn py-1.5 text-xs rounded-lg border border-slate-900 bg-slate-900 text-white font-semibold"
+            : "tier-btn py-1.5 text-xs rounded-lg border border-slate-300 bg-white hover:bg-slate-100";
+        });
+        applyFiltersAndRender();
+      };
+    });
+
+    ["selMarket", "selMacro", "selIndustry", "selChain", "selSub", "chkCoreOnly", "chkUntaggedOnly", "chkExcludeCorp", "chkMinVol"].forEach(id => {
+      $(id).addEventListener("change", applyFiltersAndRender);
+    });
+    $("selGroup").addEventListener("change", () => {
+      refreshSubSelect();
+      applyFiltersAndRender();
+    });
+    ["inpMinDPct", "inpMaxDHoldersPct", "inpSearch", "inpMinVol"].forEach(id => {
+      $(id).addEventListener("input", applyFiltersAndRender);
+    });
+
+    $("presetClassic").onclick = () => {
+      currentTier = 1000;
+      document.querySelector('.tier-btn[data-tier="1000"]').click();
+      $("inpMinDPct").value = "1.0";
+      $("inpMaxDHoldersPct").value = "1.0";
+      applyFiltersAndRender();
+    };
+    $("presetStrict").onclick = () => {
+      currentTier = 1000;
+      document.querySelector('.tier-btn[data-tier="1000"]').click();
+      $("inpMinDPct").value = "1.0";
+      $("inpMaxDHoldersPct").value = "0";
+      applyFiltersAndRender();
+    };
+    $("presetReset").onclick = () => {
+      $("selMarket").value = "";
+      if ($("selMacro")) $("selMacro").value = "";
+      $("selIndustry").value = "";
+      $("selChain").value = "";
+      $("selGroup").value = "";
+      refreshSubSelect();
+      $("inpMinDPct").value = "";
+      $("inpMaxDHoldersPct").value = "";
+      $("inpSearch").value = "";
+      $("chkCoreOnly").checked = false;
+      if ($("chkUntaggedOnly")) $("chkUntaggedOnly").checked = false;
+      $("chkMinVol").checked = false;
+      applyFiltersAndRender();
+    };
+
+    document.querySelectorAll(".sort-btn").forEach(btn => {
+      btn.onclick = () => {
+        const key = btn.dataset.sort;
+        if (sortKey === key) sortDir = sortDir === "desc" ? "asc" : "desc";
+        else { sortKey = key; sortDir = key === "code" ? "asc" : "desc"; }
+        applyFiltersAndRender();
+      };
+    });
+
+    $("btnPrev").onclick = () => { currentPage--; renderTable(); };
+    $("btnNext").onclick = () => { currentPage++; renderTable(); };
+    $("btnExportCsv").onclick = exportCsv;
+    $("btnCloseChart").onclick = () => $("chartModal").classList.add("hidden");
+    $("chartModal").addEventListener("click", (e) => { if (e.target.id === "chartModal") $("chartModal").classList.add("hidden"); });
+
+    $("btnSheetModal").onclick = () => {
+      $("inpSheetUrl").value = localStorage.getItem(LS_SHEET_KEY) || "";
+      $("sheetModal").classList.remove("hidden");
+    };
+    $("btnCloseSheet").onclick = () => $("sheetModal").classList.add("hidden");
+    $("btnSaveSheet").onclick = async () => {
+      localStorage.setItem(LS_SHEET_KEY, $("inpSheetUrl").value.trim());
+      $("sheetModal").classList.add("hidden");
+      await applyLiveSheetIfConfigured();
+      updateMetaHeader();
+      populateSelects();
+      applyFiltersAndRender();
+    };
+    $("btnClearSheet").onclick = () => {
+      localStorage.removeItem(LS_SHEET_KEY);
+      $("inpSheetUrl").value = "";
+      $("sheetModal").classList.add("hidden");
+      location.reload();
+    };
+
+    $("fileImportJson").addEventListener("change", (e) => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      const reader = new FileReader();
+      reader.onload = async () => {
+        try {
+          const obj = JSON.parse(String(reader.result));
+          loadDataset(obj);
+          await applyLiveSheetIfConfigured();
+          updateMetaHeader();
+          populateSelects();
+          applyFiltersAndRender();
+        } catch (err) {
+          alert("JSON 解析失敗：" + err.message);
+        }
+      };
+      reader.readAsText(f);
+    });
+
+    
+    // All-Industries Subsector Dictionary Browser
+    let activeDictTab = "cross";
+
+    function renderDictModal() {
+      const dict = (rawData && rawData.industryDictionary && (rawData.industryDictionary.officialIndustries?.length || rawData.industryDictionary.crossThemes?.length))
+        ? rawData.industryDictionary
+        : DEFAULT_DICTIONARY;
+      const kw = ($("inpDictSearch").value || "").trim().toLowerCase();
+      const body = $("dictModalBody");
+
+      $("tabCross").className = activeDictTab === "cross"
+        ? "px-3 py-1 text-xs font-semibold rounded-full bg-indigo-600 text-white"
+        : "px-3 py-1 text-xs font-medium rounded-full bg-slate-100 text-slate-700 hover:bg-slate-200";
+      $("tabOfficial").className = activeDictTab === "official"
+        ? "px-3 py-1 text-xs font-semibold rounded-full bg-indigo-600 text-white"
+        : "px-3 py-1 text-xs font-medium rounded-full bg-slate-100 text-slate-700 hover:bg-slate-200";
+
+      const items = activeDictTab === "cross" ? (dict.crossThemes || []) : (dict.officialIndustries || []);
+      const filtered = items.filter(item => {
+        if (!kw) return true;
+        const name = item.group || item.industry || "";
+        const hay = [
+          name, item.code || "", item.macro || "", item.desc || "",
+          ...(item.subsectors || []).map(s => `${s.sub} ${(s.details || []).join(" ")}`)
+        ].join(" ").toLowerCase();
+        return hay.includes(kw);
+      });
+
+      if (!filtered.length) {
+        body.innerHTML = `<div class="col-span-full text-center text-xs text-slate-400 py-8">找不到符合「${esc(kw)}」的產業或細項</div>`;
+        return;
+      }
+
+      body.innerHTML = filtered.map(item => {
+        const title = item.group || item.industry;
+        const badge = item.code
+          ? `<span class="px-1.5 py-0.5 text-[10px] rounded bg-slate-200 text-slate-700 num">${esc(item.code)}</span> <span class="px-1.5 py-0.5 text-[10px] rounded bg-teal-50 text-teal-800 border border-teal-200">${esc(item.macro)}</span>`
+          : `<span class="px-1.5 py-0.5 text-[10px] rounded bg-indigo-100 text-indigo-800">跨產業主題</span>`;
+        const subBlocks = (item.subsectors || []).map(s => {
+          const detChips = (s.details || []).map(d =>
+            `<span class="inline-block px-1.5 py-0.5 text-[11px] rounded bg-slate-100 text-slate-600">${esc(d)}</span>`
+          ).join(" ");
+          return `
+            <div class="pt-2 border-t border-slate-100 first:border-t-0 first:pt-0">
+              <button data-jump-type="${activeDictTab}" data-jump-group="${esc(title)}" data-jump-sub="${esc(s.sub)}"
+                class="dict-jump text-xs font-bold text-indigo-700 hover:underline text-left">${esc(s.sub)} →</button>
+              <div class="flex flex-wrap gap-1 mt-1">${detChips}</div>
+            </div>`;
+        }).join("");
+
+        return `
+          <div class="bg-white border border-slate-200 rounded-xl p-3.5 space-y-2">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="font-bold text-slate-900 text-sm">${esc(title)}</div>
+                ${item.desc ? `<div class="text-[11px] text-slate-500 mt-0.5">${esc(item.desc)}</div>` : ""}
+              </div>
+              <div class="flex items-center gap-1 shrink-0">${badge}</div>
+            </div>
+            <div class="space-y-1.5">${subBlocks}</div>
+            <div class="pt-1 flex justify-end">
+              <button data-jump-type="${activeDictTab}" data-jump-group="${esc(title)}" data-jump-sub=""
+                class="dict-jump px-2.5 py-1 text-[11px] rounded-lg border border-slate-300 bg-white hover:bg-slate-900 hover:text-white transition">
+                篩選此${activeDictTab === "cross" ? "主題" : "官方產業"}
+              </button>
+            </div>
+          </div>`;
+      }).join("");
+
+      body.querySelectorAll(".dict-jump").forEach(btn => {
+        btn.onclick = () => {
+          if (!rawData || !rawData.stocks?.length) {
+            alert("請先至 GitHub Actions 執行首次抓取，或先點「載入 8 檔示範資料試操作」");
+            return;
+          }
+          const t = btn.dataset.jumpType;
+          const g = btn.dataset.jumpGroup;
+          const sub = btn.dataset.jumpSub;
+          $("selMacro").value = "";
+          $("selIndustry").value = "";
+          $("selGroup").value = "";
+          refreshSubSelect();
+          if (t === "official" && !sub) {
+            $("selIndustry").value = g;
+          } else {
+            const hasGrp = [...$("selGroup").options].some(o => o.value === g);
+            if (hasGrp) {
+              $("selGroup").value = g;
+              refreshSubSelect();
+              if (sub) {
+                const hasSub = [...$("selSub").options].some(o => o.value === sub);
+                if (hasSub) $("selSub").value = sub;
+              }
+            } else if (t === "official") {
+              $("selIndustry").value = g;
+            }
+          }
+          $("dictModal").classList.add("hidden");
+          applyFiltersAndRender();
+        };
+      });
+    }
+
+    $("btnDictModal").onclick = () => {
+      renderDictModal();
+      $("dictModal").classList.remove("hidden");
+    };
+    $("btnCloseDict").onclick = () => $("dictModal").classList.add("hidden");
+    $("dictModal").addEventListener("click", (e) => { if (e.target.id === "dictModal") $("dictModal").classList.add("hidden"); });
+    $("tabCross").onclick = () => { activeDictTab = "cross"; renderDictModal(); };
+    $("tabOfficial").onclick = () => { activeDictTab = "official"; renderDictModal(); };
+    $("inpDictSearch").addEventListener("input", renderDictModal);
+
+    // Boot
+    (async () => {
+      try {
+        const resp = await fetch("./data/latest.json", { cache: "no-store" });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const data = await resp.json();
+        loadDataset(data);
+        await applyLiveSheetIfConfigured();
+        updateMetaHeader();
+        populateSelects();
+        applyFiltersAndRender();
+      } catch (err) {
+        showBanner("amber", `
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              無法自動載入 <code>./data/latest.json</code>（如果你是直接雙擊打開本機 HTML，屬瀏覽器安全限制）。可點擊「匯入 JSON」手動載入，或直接點右側先試操作。
+            </div>
+            <button id="btnFallbackDemo" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-medium hover:bg-slate-700 shrink-0">
+              先載入 8 檔示範資料試操作
+            </button>
+          </div>
+        `);
+        $("btnFallbackDemo").onclick = () => loadDataset(structuredClone(SAMPLE_DATA));
+      }
+    })();
+  </script>
+</body>
+</html>
