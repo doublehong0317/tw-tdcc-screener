@@ -53,7 +53,17 @@ jobs:
             echo "No data changes to commit."
           else
             git commit -m "chore: update TDCC weekly snapshot $(date -u +%Y-%m-%d)"
-            git push
+            for i in 1 2 3; do
+              if git push; then
+                break
+              fi
+              if [ "$i" -eq 3 ]; then
+                echo "Failed to push after 3 attempts."
+                exit 1
+              fi
+              echo "Push rejected (attempt $i), pulling latest main and rebasing..."
+              git pull --rebase -X theirs origin main
+            done
           fi
 
   deploy-pages:
