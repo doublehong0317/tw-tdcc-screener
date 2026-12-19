@@ -147,6 +147,13 @@ def to_float(val: Any) -> float | None:
         return None
 
 
+def calc_vol_change_pct(curr_vol: float | None, prev_vol: float | None) -> float | None:
+    """計算本週量能相較上週快照之增減百分比（無基準或前週為 0 則回傳 None）。"""
+    if curr_vol is None or prev_vol is None or prev_vol <= 0:
+        return None
+    return round((curr_vol - prev_vol) / prev_vol * 100, 1)
+
+
 def norm_label(val: str) -> str:
     return re.sub(r"\s+", " ", (val or "").replace("\u3000", " ").strip())
 
@@ -431,6 +438,12 @@ def main() -> None:
     quotes = fetch_latest_quotes()
     data_date, current_tdcc = fetch_tdcc_snapshot(set(master.keys()))
 
+    # 將最新成交張數一併存入當週快照，供下週計算量能增減 %
+    for code, rec in current_tdcc.items():
+        q = quotes.get(code)
+        if q and q.get("vol_lots") is not None:
+            rec["vol_lots"] = q["vol_lots"]
+
     save_snapshot(data_date, current_tdcc)
     recent = load_recent_snapshots(HISTORY_WEEKS)
     dates = [d for d, _ in recent]
@@ -464,6 +477,8 @@ def main() -> None:
         for t in c_tags:
             custom_group_set.add(t["group"])
 
+        curr_vol = curr.get("vol_lots") if curr.get("vol_lots") is not None else q.get("vol_lots")
+
         if prev:
             d_400 = round(curr["pct_400"] - prev["pct_400"], 2)
             d_600 = round(curr["pct_600"] - prev["pct_600"], 2)
@@ -479,11 +494,13 @@ def main() -> None:
                 else 0.0
             )
             corp_action = abs(share_chg_pct) >= 2.0
+            vol_change_pct = calc_vol_change_pct(curr_vol, prev.get("vol_lots"))
         else:
             d_400 = d_600 = d_800 = d_1000 = None
             d_holders = d_holders_pct = None
             share_chg_pct = 0.0
             corp_action = False
+            vol_change_pct = None
 
         # [日期, 1000張%, 800張%, 600張%, 400張%, 總人數]
         history = []
@@ -504,7 +521,8 @@ def main() -> None:
                 "chains": chains,
                 "customTags": c_tags,
                 "close": q.get("close"),
-                "volLots": q.get("vol_lots"),
+                "volLots": curr_vol,
+                "vol_change_pct": vol_change_pct,
                 "pct400": curr["pct_400"],
                 "pct600": curr["pct_600"],
                 "pct800": curr["pct_800"],
