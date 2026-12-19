@@ -75,7 +75,7 @@
     <!-- Filter Panel -->
     <section class="bg-white border border-slate-200 rounded-xl p-4 space-y-4 shadow-sm">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <h2 class="text-sm font-bold text-slate-900">篩選條件（三層產業分類 × 籌碼集中門檻）</h2>
+        <h2 class="text-sm font-bold text-slate-900">篩選條件（產業分類 × 籌碼集中與量能門檻）</h2>
         <div class="flex flex-wrap gap-1.5">
           <button id="presetClassic" class="px-2.5 py-1 text-xs rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100">
             快捷：千張+1% &amp; 人數&lt;1%
@@ -89,8 +89,8 @@
         </div>
       </div>
 
-      <!-- Row 1: Taxonomy Layers -->
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+      <!-- Row 1: Taxonomy Layers (Removed Layer 2: 官方價值鏈) -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
         <div>
           <label class="block text-xs font-medium text-slate-600 mb-1">大類群組</label>
           <select id="selMacro" class="w-full text-sm rounded-lg border border-slate-300 px-2.5 py-2 bg-white">
@@ -113,12 +113,6 @@
           </select>
         </div>
         <div>
-          <label class="block text-xs font-medium text-slate-600 mb-1">第2層：官方價值鏈</label>
-          <select id="selChain" class="w-full text-sm rounded-lg border border-slate-300 px-2.5 py-2 bg-white">
-            <option value="">不限價值鏈</option>
-          </select>
-        </div>
-        <div>
           <label class="block text-xs font-medium text-slate-600 mb-1">第3層：自訂大族群</label>
           <select id="selGroup" class="w-full text-sm rounded-lg border border-slate-300 px-2.5 py-2 bg-white">
             <option value="">全部 / 不限</option>
@@ -132,8 +126,8 @@
         </div>
       </div>
 
-      <!-- Row 2: Quantitative Controls -->
-      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 pt-2 border-t border-slate-100">
+      <!-- Row 2: Quantitative Controls (Added 本週量能變動 ≥ %) -->
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3 pt-2 border-t border-slate-100">
         <div>
           <label class="block text-xs font-medium text-slate-600 mb-1">大戶持股張數門檻</label>
           <div id="tierBtns" class="grid grid-cols-4 gap-1">
@@ -145,16 +139,23 @@
         </div>
         <div>
           <label class="block text-xs font-medium text-slate-600 mb-1">
-            大戶週變動 ≥ (%)　<span class="text-slate-400">留空不限</span>
+            大戶週變動 ≥ (%) <span class="text-slate-400">留空不限</span>
           </label>
           <input id="inpMinDPct" type="number" step="0.1" value="1.0" placeholder="例: 1.0"
             class="w-full text-sm rounded-lg border border-slate-300 px-2.5 py-1.5 num" />
         </div>
         <div>
           <label class="block text-xs font-medium text-slate-600 mb-1">
-            總人數週變動率 &lt; (%)　<span class="text-slate-400">留空不限</span>
+            總人數週變動率 &lt; (%) <span class="text-slate-400">留空不限</span>
           </label>
           <input id="inpMaxDHoldersPct" type="number" step="0.1" value="1.0" placeholder="例: 1.0 或 0"
+            class="w-full text-sm rounded-lg border border-slate-300 px-2.5 py-1.5 num" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">
+            本週量能變動 ≥ (%) <span class="text-slate-400">留空不限</span>
+          </label>
+          <input id="inpMinVolPct" type="number" step="1" value="" placeholder="例: 20"
             class="w-full text-sm rounded-lg border border-slate-300 px-2.5 py-1.5 num" />
         </div>
         <div>
@@ -221,6 +222,7 @@
               <th class="px-3 py-2.5">分類標籤（官方 / 自訂細項）</th>
               <th class="px-3 py-2.5 text-right"><button class="sort-btn px-1 py-0.5 rounded font-semibold" data-sort="close">收盤 ↕</button></th>
               <th class="px-3 py-2.5 text-right"><button class="sort-btn px-1 py-0.5 rounded font-semibold" data-sort="volLots">日量(張) ↕</button></th>
+              <th class="px-3 py-2.5 text-right"><button class="sort-btn px-1 py-0.5 rounded font-semibold" data-sort="vol_change_pct">量能週增減 ↕</button></th>
               <th class="px-3 py-2.5 text-right"><button class="sort-btn px-1 py-0.5 rounded font-semibold" data-sort="pct">大戶% ↕</button></th>
               <th class="px-3 py-2.5 text-right"><button class="sort-btn px-1 py-0.5 rounded font-semibold" data-sort="dPct">大戶週增減 ↕</button></th>
               <th class="px-3 py-2.5 text-right"><button class="sort-btn px-1 py-0.5 rounded font-semibold" data-sort="holders">總人數 ↕</button></th>
@@ -337,14 +339,14 @@
       valueChains: [],
       customGroups: ["光通訊", "資安", "機器人與自動化", "網通與IC設計"],
       stocks: [
-        { code: "3081", macro: "電子科技", name: "聯亞", market: "上櫃", industry: "通信網路業", chains: [], customTags: [{ group: "光通訊", sub: "上游材料與磊晶", detail: "磷化銦(InP)磊晶", role: "核心", note: "示範資料" }], close: 265, volLots: 3820, pct400: 56.4, pct600: 51.2, pct800: 47.0, pct1000: 44.1, holders: 21540, dPct400: 1.8, dPct600: 1.6, dPct800: 1.5, dPct1000: 1.45, dHolders: -180, dHoldersPct: -0.83, shareChgPct: 0, corpActionFlag: false, history: [["20261120",41.2,44.1,48.5,53.4,22100],["20261127",41.9,44.8,49.1,54.0,21950],["20261204",42.65,45.5,49.6,54.6,21720],["20261211",44.1,47.0,51.2,56.4,21540]] },
-        { code: "2455", macro: "電子科技", name: "全新", market: "上市", industry: "通信網路業", chains: [], customTags: [{ group: "光通訊", sub: "上游材料與磊晶", detail: "磷化銦(InP)／化合物磊晶", role: "核心", note: "示範資料" }], close: 158, volLots: 5120, pct400: 62.1, pct600: 58.3, pct800: 55.1, pct1000: 52.8, holders: 34200, dPct400: 1.4, dPct600: 1.2, dPct800: 1.15, dPct1000: 1.12, dHolders: 120, dHoldersPct: 0.35, shareChgPct: 0, corpActionFlag: false, history: [["20261120",50.5,53.0,56.1,59.8,34000],["20261127",51.0,53.4,56.6,60.2,34100],["20261204",51.68,53.95,57.1,60.7,34080],["20261211",52.8,55.1,58.3,62.1,34200]] },
-        { code: "3363", macro: "電子科技", name: "上詮", market: "上櫃", industry: "通信網路業", chains: [], customTags: [{ group: "光通訊", sub: "耦合與封裝", detail: "FAU／光纖陣列", role: "核心", note: "示範資料" }], close: 214, volLots: 4210, pct400: 51.3, pct600: 46.8, pct800: 43.2, pct1000: 39.6, holders: 28900, dPct400: 1.3, dPct600: 1.2, dPct800: 1.1, dPct1000: 1.05, dHolders: -250, dHoldersPct: -0.86, shareChgPct: 0, corpActionFlag: false, history: [["20261120",37.5,41.1,44.7,49.0,29500],["20261127",38.1,41.7,45.2,49.5,29300],["20261204",38.55,42.1,45.6,50.0,29150],["20261211",39.6,43.2,46.8,51.3,28900]] },
-        { code: "4977", macro: "電子科技", name: "眾達-KY", market: "上市", industry: "通信網路業", chains: [], customTags: [{ group: "光通訊", sub: "模組與封裝", detail: "光收發模組", role: "核心", note: "示範資料" }], close: 132, volLots: 6350, pct400: 54.0, pct600: 49.5, pct800: 45.2, pct1000: 41.9, holders: 31200, dPct400: 0.9, dPct600: 0.85, dPct800: 0.8, dPct1000: 0.72, dHolders: 180, dHoldersPct: 0.58, shareChgPct: 0, corpActionFlag: false, history: [["20261120",40.2,43.5,47.8,52.1,30800],["20261127",40.8,44.1,48.3,52.7,30950],["20261204",41.18,44.4,48.65,53.1,31020],["20261211",41.9,45.2,49.5,54.0,31200]] },
-        { code: "6426", macro: "電子科技", name: "統新", market: "上市", industry: "通信網路業", chains: [], customTags: [{ group: "光通訊", sub: "光被動元件", detail: "薄膜濾光片", role: "核心", note: "示範資料" }], close: 94.5, volLots: 880, pct400: 66.2, pct600: 61.5, pct800: 57.9, pct1000: 54.4, holders: 12400, dPct400: 1.5, dPct600: 1.35, dPct800: 1.25, dPct1000: 1.18, dHolders: -95, dHoldersPct: -0.76, shareChgPct: 0, corpActionFlag: false, history: [["20261120",51.9,55.4,59.0,63.7,12680],["20261127",52.6,56.0,59.6,64.2,12600],["20261204",53.22,56.65,60.15,64.7,12495],["20261211",54.4,57.9,61.5,66.2,12400]] },
-        { code: "6690", macro: "綠能與新經濟", name: "安碁資訊", market: "上櫃", industry: "資訊服務業", chains: [], customTags: [{ group: "資安", sub: "軟體與雲端防護", detail: "資安監控SOC", role: "核心", note: "示範資料" }], close: 210, volLots: 420, pct400: 71.0, pct600: 68.5, pct800: 66.2, pct1000: 64.0, holders: 5800, dPct400: 1.2, dPct600: 1.1, dPct800: 1.1, dPct1000: 1.05, dHolders: -42, dHoldersPct: -0.72, shareChgPct: 0, corpActionFlag: false, history: [["20261120",62.1,64.3,66.7,69.1,5920],["20261127",62.5,64.7,67.0,69.4,5880],["20261204",62.95,65.1,67.4,69.8,5842],["20261211",64.0,66.2,68.5,71.0,5800]] },
-        { code: "8234", macro: "電子科技", name: "新漢", market: "上櫃", industry: "電腦及週邊設備業", chains: [], customTags: [{ group: "機器人與自動化", sub: "工控主機與控制", detail: "創博／機器人控制器", role: "核心", note: "示範資料" }], close: 82.0, volLots: 1940, pct400: 49.5, pct600: 44.1, pct800: 39.8, pct1000: 36.2, holders: 32500, dPct400: 1.6, dPct600: 1.5, dPct800: 1.4, dPct1000: 1.25, dHolders: 150, dHoldersPct: 0.46, shareChgPct: 0, corpActionFlag: false, history: [["20261120",33.8,37.4,41.6,47.0,32100],["20261127",34.4,37.9,42.2,47.5,32220],["20261204",34.95,38.4,42.6,47.9,32350],["20261211",36.2,39.8,44.1,49.5,32500]] },
-        { code: "2379", macro: "電子科技", name: "瑞昱", market: "上市", industry: "半導體業", chains: [], customTags: [{ group: "網通與IC設計", sub: "高速網通晶片", detail: "Wi-Fi 7／10G-PON", role: "核心", note: "示範資料" }], close: 540, volLots: 2890, pct400: 78.2, pct600: 75.9, pct800: 74.1, pct1000: 72.3, holders: 68100, dPct400: 0.55, dPct600: 0.5, dPct800: 0.48, dPct1000: 0.42, dHolders: -410, dHoldersPct: -0.6, shareChgPct: 0, corpActionFlag: false, history: [["20261120",71.1,72.9,74.8,77.1,69100],["20261127",71.5,73.3,75.1,77.4,68750],["20261204",71.88,73.62,75.4,77.65,68510],["20261211",72.3,74.1,75.9,78.2,68100]] }
+        { code: "3081", macro: "電子科技", name: "聯亞", market: "上櫃", industry: "通信網路業", chains: [], customTags: [{ group: "光通訊", sub: "上游材料與磊晶", detail: "磷化銦(InP)磊晶", role: "核心", note: "示範資料" }], close: 265, volLots: 3820, vol_change_pct: 32.5, pct400: 56.4, pct600: 51.2, pct800: 47.0, pct1000: 44.1, holders: 21540, dPct400: 1.8, dPct600: 1.6, dPct800: 1.5, dPct1000: 1.45, dHolders: -180, dHoldersPct: -0.83, shareChgPct: 0, corpActionFlag: false, history: [["20261120",41.2,44.1,48.5,53.4,22100],["20261127",41.9,44.8,49.1,54.0,21950],["20261204",42.65,45.5,49.6,54.6,21720],["20261211",44.1,47.0,51.2,56.4,21540]] },
+        { code: "2455", macro: "電子科技", name: "全新", market: "上市", industry: "通信網路業", chains: [], customTags: [{ group: "光通訊", sub: "上游材料與磊晶", detail: "磷化銦(InP)／化合物磊晶", role: "核心", note: "示範資料" }], close: 158, volLots: 5120, vol_change_pct: 18.4, pct400: 62.1, pct600: 58.3, pct800: 55.1, pct1000: 52.8, holders: 34200, dPct400: 1.4, dPct600: 1.2, dPct800: 1.15, dPct1000: 1.12, dHolders: 120, dHoldersPct: 0.35, shareChgPct: 0, corpActionFlag: false, history: [["20261120",50.5,53.0,56.1,59.8,34000],["20261127",51.0,53.4,56.6,60.2,34100],["20261204",51.68,53.95,57.1,60.7,34080],["20261211",52.8,55.1,58.3,62.1,34200]] },
+        { code: "3363", macro: "電子科技", name: "上詮", market: "上櫃", industry: "通信網路業", chains: [], customTags: [{ group: "光通訊", sub: "耦合與封裝", detail: "FAU／光纖陣列", role: "核心", note: "示範資料" }], close: 214, volLots: 4210, vol_change_pct: -8.2, pct400: 51.3, pct600: 46.8, pct800: 43.2, pct1000: 39.6, holders: 28900, dPct400: 1.3, dPct600: 1.2, dPct800: 1.1, dPct1000: 1.05, dHolders: -250, dHoldersPct: -0.86, shareChgPct: 0, corpActionFlag: false, history: [["20261120",37.5,41.1,44.7,49.0,29500],["20261127",38.1,41.7,45.2,49.5,29300],["20261204",38.55,42.1,45.6,50.0,29150],["20261211",39.6,43.2,46.8,51.3,28900]] },
+        { code: "4977", macro: "電子科技", name: "眾達-KY", market: "上市", industry: "通信網路業", chains: [], customTags: [{ group: "光通訊", sub: "模組與封裝", detail: "光收發模組", role: "核心", note: "示範資料" }], close: 132, volLots: 6350, vol_change_pct: 45.0, pct400: 54.0, pct600: 49.5, pct800: 45.2, pct1000: 41.9, holders: 31200, dPct400: 0.9, dPct600: 0.85, dPct800: 0.8, dPct1000: 0.72, dHolders: 180, dHoldersPct: 0.58, shareChgPct: 0, corpActionFlag: false, history: [["20261120",40.2,43.5,47.8,52.1,30800],["20261127",40.8,44.1,48.3,52.7,30950],["20261204",41.18,44.4,48.65,53.1,31020],["20261211",41.9,45.2,49.5,54.0,31200]] },
+        { code: "6426", macro: "電子科技", name: "統新", market: "上市", industry: "通信網路業", chains: [], customTags: [{ group: "光通訊", sub: "光被動元件", detail: "薄膜濾光片", role: "核心", note: "示範資料" }], close: 94.5, volLots: 880, vol_change_pct: 12.6, pct400: 66.2, pct600: 61.5, pct800: 57.9, pct1000: 54.4, holders: 12400, dPct400: 1.5, dPct600: 1.35, dPct800: 1.25, dPct1000: 1.18, dHolders: -95, dHoldersPct: -0.76, shareChgPct: 0, corpActionFlag: false, history: [["20261120",51.9,55.4,59.0,63.7,12680],["20261127",52.6,56.0,59.6,64.2,12600],["20261204",53.22,56.65,60.15,64.7,12495],["20261211",54.4,57.9,61.5,66.2,12400]] },
+        { code: "6690", macro: "綠能與新經濟", name: "安碁資訊", market: "上櫃", industry: "資訊服務業", chains: [], customTags: [{ group: "資安", sub: "軟體與雲端防護", detail: "資安監控SOC", role: "核心", note: "示範資料" }], close: 210, volLots: 420, vol_change_pct: -15.3, pct400: 71.0, pct600: 68.5, pct800: 66.2, pct1000: 64.0, holders: 5800, dPct400: 1.2, dPct600: 1.1, dPct800: 1.1, dPct1000: 1.05, dHolders: -42, dHoldersPct: -0.72, shareChgPct: 0, corpActionFlag: false, history: [["20261120",62.1,64.3,66.7,69.1,5920],["20261127",62.5,64.7,67.0,69.4,5880],["20261204",62.95,65.1,67.4,69.8,5842],["20261211",64.0,66.2,68.5,71.0,5800]] },
+        { code: "8234", macro: "電子科技", name: "新漢", market: "上櫃", industry: "電腦及週邊設備業", chains: [], customTags: [{ group: "機器人與自動化", sub: "工控主機與控制", detail: "創博／機器人控制器", role: "核心", note: "示範資料" }], close: 82.0, volLots: 1940, vol_change_pct: 61.2, pct400: 49.5, pct600: 44.1, pct800: 39.8, pct1000: 36.2, holders: 32500, dPct400: 1.6, dPct600: 1.5, dPct800: 1.4, dPct1000: 1.25, dHolders: 150, dHoldersPct: 0.46, shareChgPct: 0, corpActionFlag: false, history: [["20261120",33.8,37.4,41.6,47.0,32100],["20261127",34.4,37.9,42.2,47.5,32220],["20261204",34.95,38.4,42.6,47.9,32350],["20261211",36.2,39.8,44.1,49.5,32500]] },
+        { code: "2379", macro: "電子科技", name: "瑞昱", market: "上市", industry: "半導體業", chains: [], customTags: [{ group: "網通與IC設計", sub: "高速網通晶片", detail: "Wi-Fi 7／10G-PON", role: "核心", note: "示範資料" }], close: 540, volLots: 2890, vol_change_pct: 5.4, pct400: 78.2, pct600: 75.9, pct800: 74.1, pct1000: 72.3, holders: 68100, dPct400: 0.55, dPct600: 0.5, dPct800: 0.48, dPct1000: 0.42, dHolders: -410, dHoldersPct: -0.6, shareChgPct: 0, corpActionFlag: false, history: [["20261120",71.1,72.9,74.8,77.1,69100],["20261127",71.5,73.3,75.1,77.4,68750],["20261204",71.88,73.62,75.4,77.65,68510],["20261211",72.3,74.1,75.9,78.2,68100]] }
       ]
     };
 
@@ -477,14 +479,6 @@
         rawData.industries.map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join("");
       indSel.value = prevInd;
 
-      const chainSel = $("selChain");
-      const prevChain = chainSel.value;
-      const chains = rawData.valueChains || [];
-      chainSel.innerHTML = chains.length
-        ? `<option value="">不限價值鏈 (${chains.length})</option>` + chains.map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join("")
-        : `<option value="">尚未建立 value_chains.json</option>`;
-      chainSel.value = prevChain;
-
       const grpSel = $("selGroup");
       const prevGrp = grpSel.value;
       const groups = rawData.customGroups || [];
@@ -529,7 +523,7 @@
         : m.taxonomySource === "google_sheet" ? "Google Sheet（排程同步）"
         : m.taxonomySource === "demo_sample" ? "內建示範資料（非即時）"
         : "本地 custom_taxonomy.csv";
-      $("metaLine").textContent = `最新基準：${fmtDate(m.dataDate)}　對比：${fmtDate(m.prevDate)}　｜　第3層來源：${tagLabel}`;
+      $("metaLine").textContent = `最新基準：${fmtDate(m.dataDate)} 對比：${fmtDate(m.prevDate)} ｜ 第3層來源：${tagLabel}`;
     }
 
     function loadDataset(data) {
@@ -553,9 +547,9 @@
       } else if (data.meta?.isDemo) {
         showBanner("amber", `目前檢視的是<strong>8 檔內建示範資料（非真實行情）</strong>，僅供測試篩選與圖表互動。`);
       } else if (!data.meta?.hasWeeklyDiff) {
-        // Cold start: relax diff filters so user sees baseline data
         $("inpMinDPct").value = "";
         $("inpMaxDHoldersPct").value = "";
+        $("inpMinVolPct").value = "";
         showBanner("amber", `<strong>首週冷啟動成功！</strong>已建立 ${fmtDate(data.meta.dataDate)} 全市場 ${fmtNum(data.meta.stockCount)} 檔基準快照。因為尚無上週檔案可相減，系統已暫時放寬週增減篩選以顯示現況比例；<strong>下週六更新後所有週增減數值將自動點亮</strong>。`);
       }
 
@@ -575,7 +569,6 @@
       const market = $("selMarket").value;
       const macro = $("selMacro")?.value || "";
       const industry = $("selIndustry").value;
-      const chain = $("selChain").value;
       const grp = $("selGroup").value;
       const sub = $("selSub").value;
       const coreOnly = $("chkCoreOnly").checked;
@@ -585,8 +578,10 @@
       const minVol = parseFloat($("inpMinVol").value) || 0;
       const minDPctRaw = $("inpMinDPct").value.trim();
       const maxDHRaw = $("inpMaxDHoldersPct").value.trim();
+      const minVolPctRaw = $("inpMinVolPct").value.trim();
       const minDPct = minDPctRaw === "" ? null : parseFloat(minDPctRaw);
       const maxDH = maxDHRaw === "" ? null : parseFloat(maxDHRaw);
+      const minVolPct = minVolPctRaw === "" ? null : parseFloat(minVolPctRaw);
       const kw = $("inpSearch").value.trim().toLowerCase();
 
       const seen = new Set();
@@ -597,7 +592,6 @@
         if (macro && s.macro !== macro) continue;
         if (industry && s.industry !== industry) continue;
         if (untaggedOnly && (s.customTags || []).length > 0) continue;
-        if (chain && !(s.chains || []).some(c => c.chain === chain)) continue;
         if (grp && !(s.customTags || []).some(t => tagMatchesFilter(t, grp, sub, coreOnly))) continue;
         if (excludeCorp && s.corpActionFlag) continue;
         if (useMinVol && (s.volLots === null || s.volLots === undefined || s.volLots < minVol)) continue;
@@ -605,6 +599,9 @@
         const dPct = getTierVal(s, "dPct");
         if (minDPct !== null && (dPct === null || dPct === undefined || dPct < minDPct)) continue;
         if (maxDH !== null && (s.dHoldersPct === null || s.dHoldersPct === undefined || s.dHoldersPct >= maxDH)) continue;
+
+        const vPct = s.vol_change_pct;
+        if (minVolPct !== null && (vPct === null || vPct === undefined || Number.isNaN(Number(vPct)) || Number(vPct) < minVolPct)) continue;
 
         if (kw) {
           const hay = [
@@ -741,13 +738,15 @@
       $("btnNext").disabled = currentPage >= totalPages;
 
       if (!slice.length) {
-        $("stockTbody").innerHTML = `<tr><td colspan="9" class="px-4 py-10 text-center text-slate-400 text-sm">目前篩選條件無符合標的，可試著放寬大戶或人數門檻</td></tr>`;
+        $("stockTbody").innerHTML = `<tr><td colspan="10" class="px-4 py-10 text-center text-slate-400 text-sm">目前篩選條件無符合標的，可試著放寬大戶、人數或量能門檻</td></tr>`;
         return;
       }
 
       $("stockTbody").innerHTML = slice.map(s => {
         const pct = getTierVal(s, "pct");
         const dPct = getTierVal(s, "dPct");
+        const vPct = s.vol_change_pct;
+        const vCls = vPct > 0 ? "tw-up font-medium" : vPct < 0 ? "tw-down" : "text-slate-500";
         const dCls = dPct > 0 ? "tw-up font-semibold" : dPct < 0 ? "tw-down" : "text-slate-500";
         const hCls = s.dHoldersPct < 0 ? "tw-down font-medium" : s.dHoldersPct > 0 ? "tw-up" : "text-slate-500";
 
@@ -777,6 +776,7 @@
             </td>
             <td class="px-3 py-2.5 text-right num">${s.close !== null ? fmtNum(s.close, 2) : "—"}</td>
             <td class="px-3 py-2.5 text-right num text-slate-600">${s.volLots !== null ? fmtNum(s.volLots, 0) : "—"}</td>
+            <td class="px-3 py-2.5 text-right num ${vCls}">${vPct !== null && vPct !== undefined ? fmtSigned(vPct, "%", 1) : "—"}</td>
             <td class="px-3 py-2.5 text-right num font-medium">${pct !== null ? pct.toFixed(2) + "%" : "—"}</td>
             <td class="px-3 py-2.5 text-right num ${dCls}">${fmtSigned(dPct, "%", 2)}</td>
             <td class="px-3 py-2.5 text-right num text-slate-700">${fmtNum(s.holders)}</td>
@@ -868,14 +868,14 @@
         alert("目前沒有可匯出的資料");
         return;
       }
-      const header = ["代號", "名稱", "市場", "官方產業", "自訂細項", "收盤價", "日量(張)", `${currentTier}張%`, `${currentTier}張週增減%`, "總人數", "人數週變動%", "人數週增減", "股數週變動%"];
+      const header = ["代號", "名稱", "市場", "官方產業", "自訂細項", "收盤價", "日量(張)", "量能週增減%", `${currentTier}張%`, `${currentTier}張週增減%`, "總人數", "人數週變動%", "人數週增減", "股數週變動%"];
       const lines = [header.join(",")];
       const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
       for (const s of filteredStocks) {
         const tagText = (s.customTags || []).map(t => `${t.group}/${t.sub}${t.detail ? "/" + t.detail : ""}(${t.role})`).join(" | ");
         lines.push([
           q(s.code), q(s.name), q(s.market), q(s.industry), q(tagText),
-          s.close ?? "", s.volLots ?? "", getTierVal(s, "pct") ?? "", getTierVal(s, "dPct") ?? "",
+          s.close ?? "", s.volLots ?? "", s.vol_change_pct ?? "", getTierVal(s, "pct") ?? "", getTierVal(s, "dPct") ?? "",
           s.holders ?? "", s.dHoldersPct ?? "", s.dHolders ?? "", s.shareChgPct ?? ""
         ].join(","));
       }
@@ -901,14 +901,14 @@
       };
     });
 
-    ["selMarket", "selMacro", "selIndustry", "selChain", "selSub", "chkCoreOnly", "chkUntaggedOnly", "chkExcludeCorp", "chkMinVol"].forEach(id => {
+    ["selMarket", "selMacro", "selIndustry", "selSub", "chkCoreOnly", "chkUntaggedOnly", "chkExcludeCorp", "chkMinVol"].forEach(id => {
       $(id).addEventListener("change", applyFiltersAndRender);
     });
     $("selGroup").addEventListener("change", () => {
       refreshSubSelect();
       applyFiltersAndRender();
     });
-    ["inpMinDPct", "inpMaxDHoldersPct", "inpSearch", "inpMinVol"].forEach(id => {
+    ["inpMinDPct", "inpMaxDHoldersPct", "inpMinVolPct", "inpSearch", "inpMinVol"].forEach(id => {
       $(id).addEventListener("input", applyFiltersAndRender);
     });
 
@@ -930,11 +930,11 @@
       $("selMarket").value = "";
       if ($("selMacro")) $("selMacro").value = "";
       $("selIndustry").value = "";
-      $("selChain").value = "";
       $("selGroup").value = "";
       refreshSubSelect();
       $("inpMinDPct").value = "";
       $("inpMaxDHoldersPct").value = "";
+      $("inpMinVolPct").value = "";
       $("inpSearch").value = "";
       $("chkCoreOnly").checked = false;
       if ($("chkUntaggedOnly")) $("chkUntaggedOnly").checked = false;
@@ -996,7 +996,6 @@
       reader.readAsText(f);
     });
 
-    
     // All-Industries Subsector Dictionary Browser
     let activeDictTab = "cross";
 
